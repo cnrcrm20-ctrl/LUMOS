@@ -1,9 +1,10 @@
-/* LUMOS cekirdek linker betigi: flat binary, entry = ilk bayt (0x20000). */
+/* LUMOS cekirdek linker betigi: flat binary, entry = ilk bayt (0x100000).
+   Bootloader cekirdegi 0x20000 altinda yukler, koruma modunda buraya kopyalar. */
 ENTRY(_start)
 
 SECTIONS
 {
-    . = 0x20000;
+    . = 0x100000;
 
     .text :
     {

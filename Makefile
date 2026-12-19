@@ -9,16 +9,30 @@ BUILD   := build
 CFLAGS  := -ffreestanding -fno-builtin -fno-stack-protector -fno-pie \
            -fno-asynchronous-unwind-tables -fno-unwind-tables \
            -m64 -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mno-80387 \
-           -O2 -Wall -Wextra -Ikernel -Ithird_party
+           -O2 -Wall -Wextra -Ikernel -Ithird_party -I$(BUILD)/gen
 
-KOBJS := $(BUILD)/entry_64.o $(BUILD)/kernel.o $(BUILD)/fb.o
+KOBJS := $(BUILD)/entry_64.o $(BUILD)/kernel.o $(BUILD)/fb.o \
+         $(BUILD)/oobe.o $(BUILD)/shell.o $(BUILD)/kbd.o \
+         $(BUILD)/settings.o $(BUILD)/font8x8_tr.o $(BUILD)/assets.o \
+         $(BUILD)/texts.o
 
-.PHONY: all test smoke clean
+ASSETS_PNG := assets/logo.png $(wildcard assets/icons/*.png)
+
+.PHONY: all assets test smoke iso clean
 
 all: $(BUILD)/lumos.img
 
 $(BUILD):
 	mkdir -p $(BUILD)
+
+# --- varlıklar (PNG üretimi + C'ye gömme) ---
+assets: $(ASSETS_PNG) $(BUILD)/gen/assets.c $(BUILD)/gen/texts.c
+
+$(ASSETS_PNG) &: tools/gen_assets.py third_party/fonts/Poppins-SemiBold.ttf
+	$(VPY) tools/gen_assets.py
+
+$(BUILD)/gen/assets.c $(BUILD)/gen/assets.h &: $(ASSETS_PNG) tools/png2c.py
+	$(VPY) tools/png2c.py
 
 # --- bootloader (16-bit stage1 + stage2 -> flat binary) ---
 $(BUILD)/boot.o: boot/boot.s | $(BUILD)
@@ -30,11 +44,20 @@ $(BUILD)/boot.elf: $(BUILD)/boot.o boot/boot.ld
 $(BUILD)/boot.bin: $(BUILD)/boot.elf
 	$(OBJCOPY) -O binary $< $@
 
-# --- cekirdek (64-bit, freestanding) ---
+# --- çekirdek (64-bit, freestanding) ---
 $(BUILD)/entry_64.o: kernel/entry_64.S | $(BUILD)
 	$(CC) -c -o $@ $<
 
-$(BUILD)/%.o: kernel/%.c | $(BUILD)
+$(BUILD)/%.o: kernel/%.c $(BUILD)/gen/assets.h | $(BUILD)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(BUILD)/gen/texts.c $(BUILD)/gen/texts.h &: $(BUILD)/gen/assets.c tools/png2c.py
+	$(VPY) tools/png2c.py --alpha4
+
+$(BUILD)/texts.o: $(BUILD)/gen/texts.c $(BUILD)/gen/texts.h | $(BUILD)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(BUILD)/assets.o: $(BUILD)/gen/assets.c $(BUILD)/gen/assets.h | $(BUILD)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 $(BUILD)/kernel.elf: $(KOBJS) kernel/linker.ld
@@ -43,9 +66,12 @@ $(BUILD)/kernel.elf: $(KOBJS) kernel/linker.ld
 $(BUILD)/kernel.bin: $(BUILD)/kernel.elf
 	$(OBJCOPY) -O binary $< $@
 
-# --- disk imaji ---
+# --- disk imajı + ISO ---
 $(BUILD)/lumos.img: $(BUILD)/boot.bin $(BUILD)/kernel.bin tools/mkimage.py
 	$(PY) tools/mkimage.py
+
+iso: $(BUILD)/lumos.img tools/mkis0.py
+	$(PY) tools/mkis0.py
 
 # --- testler ---
 test: $(BUILD)/lumos.img

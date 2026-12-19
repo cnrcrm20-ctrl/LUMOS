@@ -41,6 +41,10 @@ def main() -> None:
     ksec = (len(kernel) + SECTOR - 1) // SECTOR
     if ksec == 0:
         die("cekirdek bos")
+    LOAD_WINDOW = 0x9E000 - 0x20000       # BIOS EBDA alti gecici yukleme alani
+    if len(kernel) > LOAD_WINDOW:
+        die(f"cekirdek {len(kernel)} bayt, yukleme penceresi {LOAD_WINDOW} bayti asti "
+            "(assets kucultulmeli)")
 
     head = struct.pack("<4sIII", b"LUMK", ksec, len(kernel), 0x20000)
     header = head + b"\x00" * (SECTOR - len(head))

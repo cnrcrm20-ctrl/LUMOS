@@ -1,6 +1,8 @@
 /* LUMOS framebuffer cizim kutuphanesi — saf tam sayi matematigi (FP yok). */
 #include "fb.h"
+#include <stddef.h>
 #include "font8x8_basic.h"
+#include "font8x8_tr.h"
 
 static inline uint32_t *px_at(fb_t *f, int x, int y)
 {
@@ -182,42 +184,185 @@ static int str_len(const char *s)
     return n;
 }
 
-/* 4x4 supersample ile antialias'li metin (bit0 = sol piksel). */
-void fb_text_centered(fb_t *f, const char *s, int cx, int y, int scale, uint32_t color)
+/* Bir UTF-8 karakter cozumler; glif satirlarini dondurur (yoksa NULL).
+   s ilerletilir. */
+static const uint8_t *glyph_decode(const char **s)
 {
-    int len = str_len(s);
-    if (len == 0 || scale < 1)
+    unsigned char b = (unsigned char)**s;
+    if (b == 0)
+        return NULL;
+    if (b < 0x80) {
+        *s += 1;
+        return (const uint8_t *)font8x8_basic[b];
+    }
+    uint16_t cp;
+    if ((b & 0xE0) == 0xC0 && ((*s)[1] & 0xC0) == 0x80) {
+        cp = (uint16_t)((b & 0x1F) << 6) | ((*s)[1] & 0x3F);
+        *s += 2;
+    } else {
+        *s += 1;
+        return NULL;
+    }
+    for (int i = 0; i < lumos_tr_glyph_count; i++)
+        if (lumos_tr_glyphs[i].cp == cp)
+            return lumos_tr_glyphs[i].rows;
+    return NULL;                       /* bilinmeyen karakter: atla */
+}
+
+/* 4x4 supersample ile antialias'li metin (bit0 = sol piksel). */
+static void draw_text(fb_t *f, const char *s, int x0, int y, int scale,
+                      uint32_t color)
+{
+    if (scale < 1)
         return;
     int char_w = 8 * scale;
     int spacing = scale;
-    int total = len * char_w + (len - 1) * spacing;
-    int x0 = cx - total / 2;
+    int gx = x0;
     const int ss = 4;
-    int i = 0;
 
-    for (; *s; s++, i++) {
-        unsigned char ch = (unsigned char)*s;
-        if (ch >= 128) ch = '?';
-        const uint8_t *glyph = (const uint8_t *)font8x8_basic[ch];
-        int gx = x0 + i * (char_w + spacing);
-
+    while (*s) {
+        const char *before = s;
+        const uint8_t *glyph = glyph_decode(&s);
+        if (glyph == 0) {
+            if (s == before)
+                s++;
+            continue;
+        }
         for (int py = 0; py < char_w; py++) {
             for (int px = 0; px < char_w; px++) {
                 int hits = 0;
                 for (int sy = 0; sy < ss; sy++) {
-                    int src_y = ((py * ss + sy) / (scale * ss));
+                    int src_y = (py * ss + sy) / (scale * ss);
                     uint8_t bits = glyph[src_y];
                     for (int sx = 0; sx < ss; sx++) {
-                        int src_x = ((px * ss + sx) / (scale * ss));
+                        int src_x = (px * ss + sx) / (scale * ss);
                         if ((bits >> (src_x & 7)) & 1)
                             hits++;
                     }
                 }
                 if (!hits)
                     continue;
-                int alpha = hits * 255 / (ss * ss);
-                fb_blend(f, gx + px, y + py, color, alpha);
+                fb_blend(f, gx + px, y + py, color, hits * 255 / (ss * ss));
             }
         }
+        gx += char_w + spacing;
     }
+}
+
+void fb_text_at(fb_t *f, const char *s, int x, int y, int scale, uint32_t color)
+{
+    draw_text(f, s, x, y, scale, color);
+}
+
+/* UTF-8 glyph sayisi (bayit degil) — Turkce harfler 2 bayt. */
+static int str_glyphs(const char *s)
+{
+    int n = 0;
+    for (; *s; s++)
+        if (((unsigned char)*s & 0xC0) != 0x80)
+            n++;
+    return n;
+}
+
+void fb_text_centered(fb_t *f, const char *s, int cx, int y, int scale,
+                      uint32_t color)
+{
+    int len = str_glyphs(s);
+    if (len == 0)
+        return;
+    int char_w = 8 * scale;
+    int spacing = scale;
+    int total = len * char_w + (len - 1) * spacing;
+    draw_text(f, s, cx - total / 2, y, scale, color);
+}
+
+/* ---------------------------- gorseller ---------------------------- */
+
+void fb_blit(fb_t *f, const image_t *img, int x, int y)
+{
+    for (int j = 0; j < img->h; j++) {
+        int yy = y + j;
+        if (yy < 0 || yy >= (int)f->h)
+            continue;
+        for (int i = 0; i < img->w; i++) {
+            int xx = x + i;
+            if (xx < 0 || xx >= (int)f->w)
+                continue;
+            uint32_t p = img->px[j * img->w + i];
+            int a = (int)(p >> 24);
+            if (a)
+                fb_blend(f, xx, yy, p & 0xFFFFFF, a);
+        }
+    }
+}
+
+void fb_blit_scaled(fb_t *f, const image_t *img, int x, int y, int w, int h)
+{
+    if (w <= 0 || h <= 0)
+        return;
+    for (int j = 0; j < h; j++) {
+        int yy = y + j;
+        if (yy < 0 || yy >= (int)f->h)
+            continue;
+        int sy = j * img->h / h;
+        for (int i = 0; i < w; i++) {
+            int xx = x + i;
+            if (xx < 0 || xx >= (int)f->w)
+                continue;
+            int sx = i * img->w / w;
+            uint32_t p = img->px[sy * img->w + sx];
+            int a = (int)(p >> 24);
+            if (a)
+                fb_blend(f, xx, yy, p & 0xFFFFFF, a);
+        }
+    }
+}
+
+void fb_image_centered(fb_t *f, const image_t *img, int cx, int cy)
+{
+    fb_blit(f, img, cx - img->w / 2, cy - img->h / 2);
+}
+
+/* --------------------------- dikdortgenler --------------------------- */
+
+void fb_rect(fb_t *f, int x, int y, int w, int h, uint32_t color, int alpha)
+{
+    int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
+    int x1 = x + w > (int)f->w ? (int)f->w : x + w;
+    int y1 = y + h > (int)f->h ? (int)f->h : y + h;
+    for (int yy = y0; yy < y1; yy++)
+        for (int xx = x0; xx < x1; xx++)
+            fb_blend(f, xx, yy, color, alpha);
+}
+
+void fb_rect_outline(fb_t *f, int x, int y, int w, int h, int t,
+                     uint32_t color, int alpha)
+{
+    if (t <= 0)
+        return;
+    fb_rect(f, x, y, w, t, color, alpha);
+    fb_rect(f, x, y + h - t, w, t, color, alpha);
+    fb_rect(f, x, y + t, t, h - 2 * t, color, alpha);
+    fb_rect(f, x + w - t, y + t, t, h - 2 * t, color, alpha);
+}
+
+/* --------------------- 4-bit alfa metin/grafigi ---------------------- */
+void fb_image_a4(fb_t *f, const image_a4_t *img, int x, int y, uint32_t color)
+{
+    int stride = (img->w + 1) >> 1;
+    for (int py = 0; py < img->h; py++) {
+        for (int px = 0; px < img->w; px++) {
+            unsigned char byte = img->data[py * stride + (px >> 1)];
+            int a = (px & 1) ? (byte & 0x0F) : (byte >> 4);
+            if (!a)
+                continue;
+            fb_blend(f, x + px, y + py, color, a * 255 / 15);
+        }
+    }
+}
+
+void fb_image_a4_centered(fb_t *f, const image_a4_t *img, int cx, int y,
+                          uint32_t color)
+{
+    fb_image_a4(f, img, cx - img->w / 2, y, color);
 }

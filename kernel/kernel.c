@@ -1,8 +1,14 @@
-/* LUMOS cekirdek — son kullaniciya acilis ekrani (terminal yok, konsol yok).
-   Amaç: ilk goruntu temiz, sade ve 'urun' gibi gorunsun (Windows/tvOS hissi). */
+/* LUMOS cekirdek — son kullaniciya acilis (terminal/konsol yok).
+   Akis: splash (logo) -> cihaz kontrolu -> OOBE (ilk acilis) veya
+   dogrudan kayitli modun shell'i. */
 #include <stdint.h>
 #include "boot_info.h"
 #include "fb.h"
+#include "settings.h"
+#include "assets.h"
+#include "texts.h"
+
+fb_t g_fb;                            /* OOBE/shell paylasir */
 
 static inline void outb(uint16_t port, uint8_t val)
 {
@@ -14,8 +20,8 @@ static inline void cpu_halt(void)
     __asm__ volatile("cli; hlt");
 }
 
-/* QEMU/Bochs debug portu — test aracimiz buradan "hazir" sinyali alir. */
-static void e9_puts(const char *s)
+/* QEMU/Bochs debug portu — test aracimiz buradan olay sinyalleri alir. */
+void e9_puts(const char *s)
 {
     while (*s)
         outb(0xE9, (uint8_t)*s++);
@@ -41,45 +47,43 @@ void *memcpy(void *dst, const void *src, unsigned long n)
 
 static volatile int g_delay_sink;
 
-static void delay_loops(int n)
+void delay_loops(int n)
 {
     for (int i = 0; i < n; i++)
         g_delay_sink += i;
 }
 
+static const image_t img_logo = {
+    lumos_logo, LUMOS_LOGO_W, LUMOS_LOGO_H
+};
+
+/* Hizli, temiz acilis: logo + ilerleme cubugu (gereksiz bekleme yok). */
+static const image_a4_t txt_splash = {
+    text_splash_status, TEXT_SPLASH_STATUS_W, TEXT_SPLASH_STATUS_H };
+
 static void render_splash(const boot_info_t *bi)
 {
-    fb_t fb;
-    fb_init(&fb, (void *)(uintptr_t)bi->lfb_addr, bi->width, bi->height, bi->pitch);
+    (void)bi;
+    fb_t *f = &g_fb;
+    fb_vgradient(f, 0x000B1226, 0x00141E38);
 
-    /* Arka plan: derin lacivert degrade + logo arkasinda yumusak parilti */
-    fb_vgradient(&fb, 0x000B1226, 0x00141E38);
+    int cx = (int)f->w / 2;
+    fb_image_centered(f, &img_logo, cx, (int)f->h * 34 / 100);
 
-    int cx = (int)fb.w / 2;
-    int R = (int)fb.h / 12;                 /* 768 -> 64 */
-    if (R < 24) R = 24;
-    int orb_cy = (int)fb.h * 39 / 100;      /* ~300 */
-    fb_orb(&fb, cx, orb_cy, R, R * 2 + 22);
-
-    /* Logo yazisi */
-    int word_y = orb_cy + R + (int)fb.h * 7 / 100;
-    fb_text_centered(&fb, "LUMOS", cx, word_y, 8, 0x00FFFFFF);
-
-    /* Ilerleme cubugu (animasyonlu) */
     int bar_w = 340, bar_h = 6;
-    int bar_y = word_y + 8 * 8 + (int)fb.h * 6 / 100;
     int bar_x = cx - bar_w / 2;
-
-    for (int pct = 0; pct <= 100; pct += 4) {
-        fb_progress(&fb, bar_x, bar_y, bar_w, bar_h, pct);
-        delay_loops(60000);
+    int bar_y = (int)f->h * 58 / 100;
+    for (int pct = 0; pct <= 100; pct += 5) {
+        fb_progress(f, bar_x, bar_y, bar_w, bar_h, pct);
+        delay_loops(30000);
     }
-    fb_progress(&fb, bar_x, bar_y, bar_w, bar_h, 100);
+    fb_progress(f, bar_x, bar_y, bar_w, bar_h, 100);
 
-    /* Alt yazi (sade ASCII) */
-    int cap_y = bar_y + bar_h + (int)fb.h * 4 / 100;
-    fb_text_centered(&fb, "Sistem baslatiliyor", cx, cap_y, 2, 0x0093A1BD);
+    fb_image_a4_centered(f, &txt_splash, cx, bar_y + 34, 0x0093A1BD);
 }
+
+extern uint8_t oobe_run(void);
+extern void shell_run(uint8_t mode);
 
 void kernel_main(const boot_info_t *bi)
 {
@@ -92,10 +96,18 @@ void kernel_main(const boot_info_t *bi)
         cpu_halt();
     }
 
-    render_splash(bi);
+    fb_init(&g_fb, (void *)(uintptr_t)bi->lfb_addr, bi->width, bi->height,
+            bi->pitch);
 
-    /* Cekirdek hazir: test araci burada PNG alir, gercek donanimda ekran kalir. */
-    e9_puts("LUMOS_READY\n");
-    for (;;)
-        cpu_halt();
+    render_splash(bi);
+    e9_puts("LUMOS_EVT:SPLASH_DONE\n");
+
+    uint8_t mode;
+    if (settings_load(&mode)) {
+        /* Sonraki acilislar: OOBE yok, dogrudan secili arayuz */
+        shell_run(mode);
+    } else {
+        mode = oobe_run();             /* cihaz kontrolu + kurulum akisi */
+        shell_run(mode);
+    }
 }

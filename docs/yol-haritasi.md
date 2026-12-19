@@ -11,12 +11,34 @@ Dağıtılabilir (Windows gibi), 64-bit, fare + klavye + dokunmatik girişli.
   (degrade, orb logo, antialias'lı wordmark, animasyonlu ilerleme çubuğu)
 - QEMU gerektirmeyen tam-zincir test (Unicorn emülasyon + PNG çıktısı)
 
+### M2 (kullanıcı katmanı) — OOBE + 4 mod shell + ISO ✅
+- **Erken boot girdi**: USB HID/PS2 klavye denetleyici self-test'i; cihaz
+  yoksa "bağlayın" ekranı → tuş gelince akışa devam
+- **OOBE**: kartlı mod seçimi (Masaüstü/Dokunmatik/TV/Konsol) → özet onay
+  (`< Geri` / `Bitir`, Esc geri dönüşlü) → yalnız Bitir kaydeder (salt-okunur
+  ayar dosyası) → sonraki açılışta doğrudan seçili shell
+- **4 mod arayüzü**: masaüstü (ızgara + görev çubuğu + saat), dokunmatik
+  (büyük kartlar), TV (10ft), konsol — son kullanıcıya yönelik, terminal yok
+- **Varlıklar**: özgün geometrik logo + 12 flat/glass ikon (Pillow),
+  Poppins (OFL) başlıklar 4-bit alfa gömülü, TR 8x8 bitmap küçük metin
+- **Disk/ISO**: EDD + CHS fallback (18 spt / 2 head), El Torito
+  floppy-emülasyonlu `lumos.iso` (repo kökü, VM'e bağlanır)
+- **Test**: OOBE akışı, kalıcılık, cihaz-yok ekranı, CHS yolu — 7 senaryo,
+  marker başına PNG
+
 ## Sıradakiler
 
-### M2 — Kesintiler ve giriş aygıtları
+### M2 (çekirdek) — Kesintiler ve giriş aygıtları
 - IDT + PIC yeniden hizalama, exception'lar (koruma hatası raporlaması)
 - PIT zamanlayıcı
-- PS/2 klavye (IRQ1) ve fare (IRQ12) sürücüleri — ilk tuş/gösterge simülasyonu
+- PS/2 klavye (IRQ1) ve fare (IRQ12) sürücüleri — şimdilik polling;
+  IRQ/DMA yolu burada tamamlanacak
+- USB xHCI + HID sınıfı tam sürücüsü (şu an erken boot self-test düzeyinde)
+
+### TV — Yerleşik yapay zeka (varsayılan: KAPALI)
+- TV modunda yerleşik yapay zeka asistanı — **yol haritası maddesi,
+  varsayılan olarak kapalı** (AI Asistan kartı arayüzde "yakında - kapalı"
+  olarak görünür); açılması M5+ kullanıcı ayarlarına bağlı olacak
 
 ### M3 — Bellek yönetimi
 - BIOS bellek haritası (INT 15h E820) taraması
