@@ -126,6 +126,16 @@ jobs:
             -f context=lumos-live-url \
             -f target_url="$URL" > /dev/null 2>&1 || \
             echo "status yazimi atlandi (token read-only olabilir)"
+          # CANLI OKUNABILIR KANAL: check-run output (GET ile cekilir)
+          CRID=$(gh api "/repos/${{ github.repository }}/commits/${{ github.sha }}/check-runs" \
+            --jq '[.check_runs[] | select(.name=="live" and .status=="in_progress")][0].id' \
+            2>/dev/null || true)
+          if [ -n "$CRID" ] && [ "$CRID" != "null" ]; then
+            gh api -X PATCH "/repos/${{ github.repository }}/check-runs/$CRID" \
+              -f output.title="LUMOS canli noVNC" \
+              -f output.summary="$URL" > /dev/null 2>&1 || \
+              echo "check-run output atlandi"
+          fi
           echo "ozet + annotation yazildi: $URL"
 
       - name: Ekranlari periyodik kaydet + bekle
