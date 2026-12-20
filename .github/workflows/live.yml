@@ -2,7 +2,7 @@ name: Live noVNC
 
 # Canli test: QEMU'da lumos.iso'yu baslatir, noVNC uzerinden tarayiciniza
 # ekran linki verir. Manuel baslatilir (workflow_dispatch).
-# Cikti: job ozetindeki "CANLI LINK" adresi; ~25 dakika yasar.
+# Cikti: job ozetindeki "CANLI LINK" adresi; giris sure_dk kadar yasar.
 
 on:
   workflow_dispatch:
@@ -26,69 +26,87 @@ jobs:
           sudo apt-get install -y -qq qemu-system-x86 websockify novnc socat
           python3 -m venv .venv
           .venv/bin/pip install --quiet pillow
+          ls -d /usr/share/novnc || true
 
       - name: Derle + ISO
         run: |
           make
           make iso
 
-      - name: cloudflared indir
+      - name: cloudflared indir + dogrula
         run: |
-          curl -sL -o cloudflared \
+          curl -fsSL -o cloudflared \
             https://github.com/cloudflared/cloudflared/releases/latest/download/cloudflared-linux-amd64
           chmod +x cloudflared
+          ./cloudflared --version
 
       - name: QEMU baslat (VNC :0)
         run: |
           if [ -e /dev/kvm ]; then
             KVM="-enable-kvm -cpu host"
-            echo "KVM: var" | tee -a qemu.log
+            echo "KVM: var"
           else
             KVM=""
-            echo "KVM: yok (TCG)" | tee -a qemu.log
+            echo "KVM: yok (TCG)"
           fi
           qemu-system-x86_64 \
             -cdrom lumos.iso -m 512 -smp 2 $KVM \
             -vga std -display none -vnc :0 \
             -monitor unix:/tmp/qmon,server,nowait \
-            >> qemu.log 2>&1 &
+            > qemu.log 2>&1 &
           echo $! > qemu.pid
-          sleep 4
-          pgrep -a qemu-system >> qemu.log || true
+          sleep 5
+          kill -0 $(cat qemu.pid) || { echo "QEMU baslamadi"; cat qemu.log; exit 1; }
+          echo "QEMU ayakta pid=$(cat qemu.pid)"
 
-      - name: noVNC + cloudflared baslat, linki yayinla
+      - name: noVNC (websockify) baslat
         run: |
-          # websockify: VNC(:5900) -> noVNC(:6080)
           websockify --web=/usr/share/novnc 6080 localhost:5900 \
-            >> websockify.log 2>&1 &
+            > websockify.log 2>&1 &
           echo $! > websockify.pid
           sleep 2
-          # cloudflared hizli tunnel
+          kill -0 $(cat websockify.pid) || {
+            echo "websockify coktu:"; cat websockify.log; exit 1; }
+          echo "websockify ayakta pid=$(cat websockify.pid)"
+
+      - name: cloudflared tunnel + URL bekle
+        run: |
           ./cloudflared tunnel --url http://localhost:6080 \
             > tunnel.log 2>&1 &
           echo $! > tunnel.pid
-          # URL'yi bekle
-          for i in $(seq 1 60); do
+          URL=""
+          for i in $(seq 1 90); do
+            if ! kill -0 $(cat tunnel.pid) 2>/dev/null; then
+              echo "cloudflared erken cikti (i=$i):"
+              cat tunnel.log
+              exit 1
+            fi
             URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' \
-                  tunnel.log | head -1)
-            [ -n "$URL" ] && break
+                  tunnel.log | head -1 || true)
+            if [ -n "$URL" ]; then break; fi
             sleep 2
           done
           if [ -z "$URL" ]; then
-            echo "Tunnel kurulamadi" | tee -a tunnel.log
+            echo "180 sn icinde URL cikmadi; tunnel.log:"
             cat tunnel.log
             exit 1
           fi
-          echo "CANLI LINK: $URL" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "$URL" > live_url.txt
+          echo "CANLI LINK: $URL"
+
+      - name: Linki ozete yaz
+        run: |
+          URL=$(cat live_url.txt)
           {
             echo "## LUMOS canli test"
             echo ""
             echo "**Link:** $URL"
             echo ""
             echo "1024x768 VNC — noVNC penceresini 720p'ye olceklendirin."
-            echo "Oklar + Enter ile gezin; Esc geri. Sure: ${{ inputs.sure_dk }} dk."
+            echo "Ok tuslari + Enter ile gezin, Esc geri."
+            echo "Sure: ${{ inputs.sure_dk }} dakika."
           } >> "$GITHUB_STEP_SUMMARY"
+          echo "ozet yazildi: $URL"
 
       - name: Ekranlari periyodik kaydet + bekle
         run: |
@@ -101,6 +119,7 @@ jobs:
               | socat - unix-connect:/tmp/qmon >/dev/null 2>&1 || true
             sleep 15
           done
+          echo "$i ekran goruntusu alindi"
 
       - name: Ekran goruntulerini artifact yap
         if: always()
@@ -111,6 +130,7 @@ jobs:
             live_*.png
             live_url.txt
             qemu.log
+            websockify.log
             tunnel.log
           if-no-files-found: warn
           retention-days: 7
