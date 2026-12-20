@@ -105,6 +105,8 @@ jobs:
           echo "CANLI LINK: $URL"
 
       - name: Linki ozete yaz
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           URL=$(cat live_url.txt)
           {
@@ -116,7 +118,14 @@ jobs:
             echo "Ok tuslari + Enter ile gezin, Esc geri."
             echo "Sure: ${{ inputs.sure_dk }} dakika."
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "ozet yazildi: $URL"
+          # OKUNABILIR KANALLAR: annotation + commit status (API'den cekilir)
+          echo "::notice title=LUMOS CANLI LINK::$URL"
+          gh api "/repos/${{ github.repository }}/statuses/${{ github.sha }}" \
+            -f state=pending \
+            -f description="$URL" \
+            -f context=lumos-live-url \
+            -f target_url="$URL" > /dev/null
+          echo "ozet + status yazildi: $URL"
 
       - name: Ekranlari periyodik kaydet + bekle
         run: |
