@@ -124,8 +124,9 @@ jobs:
             -f state=pending \
             -f description="$URL" \
             -f context=lumos-live-url \
-            -f target_url="$URL" > /dev/null
-          echo "ozet + status yazildi: $URL"
+            -f target_url="$URL" > /dev/null 2>&1 || \
+            echo "status yazimi atlandi (token read-only olabilir)"
+          echo "ozet + annotation yazildi: $URL"
 
       - name: Ekranlari periyodik kaydet + bekle
         run: |
