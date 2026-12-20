@@ -14,7 +14,7 @@ Tasarım dili:
 import math
 import os
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(ROOT, "assets")
@@ -347,7 +347,7 @@ def make_logo(size=512):
     # genis yumusak parilti
     glow = Image.new("L", (S, S), 0)
     gd = ImageDraw.Draw(glow)
-    gd.ellipse([cx - R * 3.1, cy - R * 3.1, cx + R * 3.1, cy + R * 3.1], fill=90)
+    gd.ellipse([cx - R * 2.5, cy - R * 2.5, cx + R * 2.5, cy + R * 2.5], fill=76)
     glow = glow.filter(ImageFilter.GaussianBlur(R * 0.9))
     gcol = Image.new("RGBA", (S, S), (*ACCENT, 0))
     gcol.putalpha(glow)
@@ -412,6 +412,17 @@ def make_logo(size=512):
     w2 = td.textlength(slogan, font=font2)
     td.text(((S - w2) / 2, S * 0.84), slogan, font=font2,
             fill=(147, 161, 189))
+
+    # Kare parilti kenarini yok et: radyal yumusak maske (koordinatlar
+    # tam sayi olmali — float ellipse Pillow12'de hata veriyor).
+    rv = int(S * 0.42)
+    cm = S // 2
+    v = Image.new("L", (S, S), 0)
+    ImageDraw.Draw(v).ellipse([cm - rv, cm - rv, cm + rv, cm + rv], fill=255)
+    v = v.filter(ImageFilter.GaussianBlur(S * 0.035))
+    a = img.split()[3]
+    a = ImageChops.multiply(a, v)
+    img.putalpha(a)
 
     return downscale(img, size)
 

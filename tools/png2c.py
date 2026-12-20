@@ -15,8 +15,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(ROOT, "assets")
 OUT_DIR = os.path.join(ROOT, "build", "gen")
 
-LOGO_SIZE = 160
-ICON_SIZE = 80
+LOGO_SIZE = 128
+ICON_SIZE = 64
 
 ICONS = ["settings", "files", "store", "browser", "media", "games",
          "bluetooth", "power", "desktop", "touch", "tv", "console"]

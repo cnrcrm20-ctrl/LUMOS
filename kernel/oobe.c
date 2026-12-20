@@ -33,7 +33,7 @@ static const mode_card_t cards[4] = {
 
 static void bg(fb_t *f)
 {
-    fb_vgradient(f, 0x000B1226, 0x00141E38);
+    fb_bg(f);                       /* gradyan + yumuşak halolar */
 }
 
 /* ---------------------------------------------------------------- kartlar */
@@ -42,12 +42,11 @@ static void draw_card(fb_t *f, int x, int y, int w, int h, int sel,
                       const char *desc)
 {
     if (sel) {
-        fb_round_rect(f, x - 5, y - 5, w + 10, h + 10, 20, g_accent, 70);
-        fb_round_rect(f, x, y, w, h, 16, 0x001A2338, 245);
-        fb_rect_outline(f, x, y, w, h, 3, g_accent, 255);
+        fb_round_rect(f, x - 5, y - 5, w + 10, h + 10, 21, g_accent, 70);
+        fb_glass(f, x, y, w, h, 16, 240);
+        fb_round_outline(f, x, y, w, h, 16, 2, g_accent, 255);
     } else {
-        fb_round_rect(f, x, y, w, h, 16, 0x00151A2A, 225);
-        fb_rect_outline(f, x, y, w, h, 1, 0x00FFFFFF, 34);
+        fb_glass(f, x, y, w, h, 16, 168);
     }
     fb_blit_scaled(f, icon, x + (w - 80) / 2, y + 34, 80, 80);
     uint32_t tc = sel ? 0x00FFFFFF : 0x00D7DEEC;
@@ -98,13 +97,15 @@ static void render_modes(fb_t *f, int sel)
 static void draw_button(fb_t *f, int x, int y, int w, int h,
                         const char *label, int focus)
 {
+    int r = h / 2;                      /* pill */
     if (focus) {
-        fb_round_rect(f, x, y, w, h, 14, g_accent, 255);
+        fb_round_rect(f, x - 3, y - 3, w + 6, h + 6, r + 3, g_accent, 60);
+        fb_round_rect(f, x, y, w, h, r, g_accent, 255);
+        fb_round_outline(f, x, y, w, h, r, 2, 0x00FFFFFF, 120);
         fb_text_centered(f, label, x + w / 2, y + (h - 24) / 2, 3,
                          0x00FFFFFF);
     } else {
-        fb_round_rect(f, x, y, w, h, 14, 0x00151A2A, 235);
-        fb_rect_outline(f, x, y, w, h, 2, 0x00FFFFFF, 60);
+        fb_glass(f, x, y, w, h, r, 210);
         fb_text_centered(f, label, x + w / 2, y + (h - 24) / 2, 3,
                          0x00D7DEEC);
     }
@@ -118,8 +119,8 @@ static void render_confirm(fb_t *f, int mode, int focus)
 
     int cw = 640, ch = 250;
     int x = cx - cw / 2, y = 190;
-    fb_round_rect(f, x, y, cw, ch, 20, 0x001A2338, 245);
-    fb_rect_outline(f, x, y, cw, ch, 2, g_accent, 140);
+    fb_glass(f, x, y, cw, ch, 20, 238);
+    fb_round_outline(f, x, y, cw, ch, 20, 2, g_accent, 160);
 
     const mode_card_t *m = &cards[mode];
     fb_blit_scaled(f, m->icon, x + 48, y + (ch - 110) / 2, 110, 110);

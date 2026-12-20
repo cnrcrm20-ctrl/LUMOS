@@ -91,3 +91,20 @@ int rtc_minute(void)
     int v = bcd2bin(cmos_read(0x02));
     return (v >= 0 && v < 60) ? v : -1;
 }
+/* CMOS ay/gün (BCD) — selamlama satiri icin. */
+int rtc_month(void)
+{
+    int v = bcd2bin(cmos_read(0x08)) & 0x1F;
+    if (v < 1 || v > 12)
+        return -1;
+    return v;
+}
+
+int rtc_day(void)
+{
+    int v = bcd2bin(cmos_read(0x09));
+    if (v < 1 || v > 31)
+        return -1;
+    return v;
+}
+

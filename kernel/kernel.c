@@ -66,21 +66,25 @@ static void render_splash(const boot_info_t *bi)
 {
     (void)bi;
     fb_t *f = &g_fb;
-    fb_vgradient(f, 0x000B1226, 0x00141E38);
+    fb_bg(f);                       /* hazır gradyan + yumuşak halolar */
 
     int cx = (int)f->w / 2;
-    fb_image_centered(f, &img_logo, cx, (int)f->h * 34 / 100);
+    /* parlayan şeffaf logo — hafif büyütülmüş, ferah ortada */
+    int lw = 172;
+    fb_blit_scaled(f, &img_logo, cx - lw / 2,
+                   (int)f->h * 32 / 100 - lw / 2, lw, lw);
 
-    int bar_w = 340, bar_h = 6;
+    /* ince yükleme çubuğu */
+    int bar_w = 360, bar_h = 8;
     int bar_x = cx - bar_w / 2;
-    int bar_y = (int)f->h * 58 / 100;
+    int bar_y = (int)f->h * 60 / 100;
     for (int pct = 0; pct <= 100; pct += 5) {
         fb_progress(f, bar_x, bar_y, bar_w, bar_h, pct);
         delay_loops(30000);
     }
     fb_progress(f, bar_x, bar_y, bar_w, bar_h, 100);
 
-    fb_image_a4_centered(f, &txt_splash, cx, bar_y + 34, 0x0093A1BD);
+    fb_image_a4_centered(f, &txt_splash, cx, bar_y + 36, 0x0093A1BD);
 }
 
 extern uint8_t oobe_run(void);

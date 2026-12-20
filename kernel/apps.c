@@ -22,7 +22,7 @@ static const uint32_t theme_colors[3] = {
     0x002FD08A,   /* yesil */
     0x009B6BFF,   /* mor   */
 };
-static const char *theme_names[3] = { "Mavi", "Yesil", "Mor" };
+static const char *theme_names[3] = { "Mavi", "Yeşil", "Mor" };
 
 void theme_apply(int idx)
 {
@@ -40,15 +40,25 @@ static void evt(const char *name)
 
 static void a_bg(fb_t *f)
 {
-    fb_vgradient(f, 0x000B1226, 0x00141E38);
+    fb_bg(f);                       /* gradyan + yumuşak halolar */
+}
+
+/* yuvarlak köşeli seçim/çerçeve yardımcısı (radius otomatik) */
+static void out_r(fb_t *f, int x, int y, int w, int h, int t,
+                  uint32_t color, uint32_t alpha)
+{
+    int r = (w < h ? w : h) / 8;
+    if (r > 18) r = 18;
+    if (r < 4) r = 4;
+    fb_round_outline(f, x, y, w, h, r, t, color, alpha);
 }
 
 static void a_head(fb_t *f, const char *title)
 {
-    fb_rect(f, 0, 0, (int)f->w, 74, 0x000E1424, 242);
-    fb_rect(f, 0, 73, (int)f->w, 1, g_accent, 150);
-    fb_text_at(f, title, 32, 26, 3, 0x00FFFFFF);
-    fb_text_at(f, "Esc: geri", (int)f->w - 150, 32, 1, 0x005D6B84);
+    /* düz dolu bar yok: başlık doğrudan zeminde, altta ince vurgu çizgisi */
+    fb_text_at(f, title, 36, 24, 3, 0x00FFFFFF);
+    fb_round_rect(f, 36, 66, 56, 4, 2, g_accent, 255);
+    fb_text_at(f, "Esc: geri", (int)f->w - 152, 32, 1, 0x005D6B84);
 }
 
 static int wait_key(void)
@@ -102,21 +112,21 @@ static const image_t img_logo     = { lumos_logo, LUMOS_LOGO_W, LUMOS_LOGO_H };
 static const app_def_t defs[APP_COUNT] = {
     { APP_SETTINGS, "Ayarlar",   "Tema ve sistem",          &img_settings,
       M_DESKTOP | M_TOUCH, NULL, "android-like" },
-    { APP_FILES,    "Dosyalar",  "Dosyalari ac",            &img_files,
+    { APP_FILES,    "Dosyalar",  "Dosyaları aç",            &img_files,
       M_DESKTOP | M_TOUCH, ".txt,.md,.png,.lapp", "android-like" },
-    { APP_STORE,    "Magaza",    "Uygulamalar",             &img_store,
+    { APP_STORE,    "Mağaza",    "Uygulamalar",             &img_store,
       M_ALL, NULL, "android-like" },
-    { APP_BROWSER,  "Tarayici",  "Internet + yerel sayfalar",&img_browser,
+    { APP_BROWSER,  "Tarayıcı",  "İnternet + yerel sayfalar",&img_browser,
       M_DESKTOP | M_TOUCH | M_TV, ".md", "android-like" },
     { APP_MEDIA,    "Medya",     "Galeri",                  &img_media,
       M_DESKTOP | M_TOUCH | M_TV, ".png", "android-like" },
-    { APP_GAMES,    "Oyunlar",   "Kutuphane",               &img_games,
+    { APP_GAMES,    "Oyunlar",   "Kütüphane",               &img_games,
       M_DESKTOP | M_TOUCH | M_CONSOLE, NULL, "console" },
-    { APP_BLUETOOTH,"Bluetooth", "Baglantilar",             &img_bt,
+    { APP_BLUETOOTH,"Bluetooth", "Bağlantılar",             &img_bt,
       M_DESKTOP | M_TOUCH, NULL, "android-like" },
-    { APP_POWER,    "Guc",       "Kapat / yeniden baslat",  &img_power,
+    { APP_POWER,    "Güç",       "Kapat / yeniden başlat",  &img_power,
       M_ALL, NULL, NULL },
-    { APP_AI,       "AI Asistan","yakinda - kapali",        NULL,
+    { APP_AI,       "AI Asistan","yakında - kapalı",        NULL,
       M_TV, NULL, NULL },
 };
 
@@ -179,7 +189,7 @@ static void scr_settings(fb_t *f)
         theme = 0;
 
     static const char *mod_names[4] = {
-        "Masaustu", "Dokunmatik", "TV Box", "Konsol" };
+        "Masaüstü", "Dokunmatik", "TV Box", "Konsol" };
 
     for (;;) {
         a_bg(f);
@@ -191,9 +201,9 @@ static void scr_settings(fb_t *f)
 
         const char *rows[4];
         rows[0] = r0;
-        rows[1] = "Cihaz modu (OOBE ile secilir)";
-        rows[2] = "OOBE'yi sifirla - yeniden baslatta tekrar sor";
-        rows[3] = "Surum: LUMOS 0.3 - SDK: github.com/.../LUMOS-SDK";
+        rows[1] = "Cihaz modu (OOBE ile seçilir)";
+        rows[2] = "OOBE'yi sıfırla - yeniden başlatta tekrar sor";
+        rows[3] = "Sürüm: LUMOS 0.3 - SDK: github.com/.../LUMOS-SDK";
 
         uint8_t m = 0;
         int has = settings_load(&m);
@@ -203,7 +213,7 @@ static void scr_settings(fb_t *f)
             int sel = (i == row);
             fb_round_rect(f, 60, y, (int)f->w - 120, 58, 12,
                           sel ? 0x001A2338 : 0x00121728, 235);
-            fb_rect_outline(f, 60, y, (int)f->w - 120, 58, sel ? 2 : 1,
+            out_r(f, 60, y, (int)f->w - 120, 58, sel ? 2 : 1,
                             sel ? g_accent : 0x00FFFFFF, sel ? 230 : 30);
             fb_text_at(f, rows[i], 84, y + 22, 2,
                        sel ? 0x00FFFFFF : 0x00B9C4DA);
@@ -217,7 +227,7 @@ static void scr_settings(fb_t *f)
         if (status[0])
             put_status(f, status);
         fb_text_centered(f,
-            "Oklar: sec  |  Sol/Sag: temayi degistir  |  Enter: uygula",
+            "Oklar: seç  |  Sol/Sağ: temayı değiştir  |  Enter: uygula",
             (int)f->w / 2, (int)f->h - 40, 1, 0x005D6B84);
 
         evt("FRAME:SETTINGS");
@@ -240,7 +250,7 @@ static void scr_settings(fb_t *f)
                 copy_str(status, "Tema kaydedildi", sizeof status);
             } else if (row == 2) {
                 settings_factory_reset();
-                copy_str(status, "Sifirlandi - yeniden baslatta OOBE",
+                copy_str(status, "Sıfırlandı - yeniden başlatta OOBE",
                          sizeof status);
             } else if (row == 3) {
                 copy_str(status, "SDK: github.com/cnrcrm20-ctrl/LUMOS-SDK",
@@ -284,7 +294,7 @@ static void view_text(fb_t *f, const char *title, const char *body)
         }
 
         char foot[72];
-        copy_str(foot, "kaydir: yukari/asagi  |  Esc: geri  |  satir ",
+        copy_str(foot, "kaydır: yukarı/aşağı  |  Esc: geri  |  satır ",
                  sizeof foot);
         {
             char num[8];
@@ -328,8 +338,8 @@ typedef struct {
 
 static const vfile_t vfs[] = {
     { "oku/beni.txt",           "LUMOS'a hos geldiniz" },
-    { "oku/hizli-baslangic.txt","Gelistirici hizli baslangic" },
-    { "belgeler/tanitim.md",    "Sistem tanitimi (sayfa acar)" },
+    { "oku/hızlı-başlangıç.txt","Geliştirici hızlı başlangıç" },
+    { "belgeler/tanitim.md",    "Sistem tanıtımı (sayfa açar)" },
     { "gorsel/logo.png",        "LUMOS logosu" },
     { "gorsel/ayarlar.png",     "Ayarlar ikonu" },
     { "uygulama/pong.lapp",     "Pong oyunu (paket)" },
@@ -341,25 +351,25 @@ static const char *txt_body(int idx)
     if (idx == 0)
         return "LUMOS'a hos geldiniz!\n"
                "\n"
-               "Bu, kendi bootloader'i ve cekirdegi sifirdan yazilmis bir\n"
-               "isletim sistemi. Terminal yok, gelistirici ekrani yok:\n"
-               "son kullanicima yonelik acilis akisi var.\n"
+               "Bu, kendi bootloader'ı ve çekirdeği sıfırdan yazılmış bir\n"
+               "işletim sistemi. Terminal yok, geliştirici ekranı yok:\n"
+               "son kullanıcıya yönelik açılış akışı var.\n"
                "\n"
                "Simdi bakabilirsiniz:\n"
-               " - Masaustu: ikonlara ok tuslariyla gidin, Enter ile acin\n"
-               " - Ayarlar: tema rengini degistirin (kalici)\n"
-               " - Tarayici: adres cubuguna lumos://ana yazin\n"
-               " - Oyunlar: Pong oynayin (ok tuslari + Enter)\n"
+               " - Masaüstü: ikonlara ok tuşlarıyla gidin, Enter ile açın\n"
+               " - Ayarlar: tema rengini değiştirin (kalıcı)\n"
+               " - Tarayıcı: adres çubuğuna lumos://ana yazın\n"
+               " - Oyunlar: Pong oynayın (ok tuşları + Enter)\n"
                "\n"
-               "Gelistiriciler icin SDK:\n"
+               "Geliştiriciler için SDK:\n"
                "github.com/cnrcrm20-ctrl/LUMOS-SDK\n";
     if (idx == 1)
-        return "LUMOS SDK - Hizli Baslangic\n"
+        return "LUMOS SDK - Hızlı Başlangıç\n"
                "\n"
                "1) SDK'yi indirin:\n"
                "   git clone https://github.com/cnrcrm20-ctrl/LUMOS-SDK\n"
                "\n"
-               "2) Uygulamanizi yazin (Android benzeri yasam dongusu):\n"
+               "2) Uygulamanızı yazın (Android benzeri yaşam döngüsü):\n"
                "   #include \"lumos_sdk.h\"\n"
                "   onCreate(LumosApp*)\n"
                "   onInput(LumosApp*, LumosInput)\n"
@@ -368,12 +378,12 @@ static const char *txt_body(int idx)
                "3) Paketleyin:\n"
                "   python3 tools/lapp.py build uyg/ -o uyg.lapp\n"
                "\n"
-               "4) Konsol oyunlari icin ayri SDK:\n"
+               "4) Konsol oyunları için ayrı SDK:\n"
                "   sdk/console/README.md\n"
                "   game_init / game_tick / game_render\n"
                "\n"
                "Uygulamalar .lapp dosyasi olarak dagitilir; dosya\n"
-               "birlestirme ile kendi uygulamasinda acilir.\n";
+               "birleştirme ile kendi uygulamasında açılır.\n";
     return "";
 }
 
@@ -389,7 +399,7 @@ static void scr_files(fb_t *f)
             int on = (i == sel);
             fb_round_rect(f, 48, y, (int)f->w - 96, 54, 10,
                           on ? 0x001A2338 : 0x00121728, 235);
-            fb_rect_outline(f, 48, y, (int)f->w - 96, 54, on ? 2 : 1,
+            out_r(f, 48, y, (int)f->w - 96, 54, on ? 2 : 1,
                             on ? g_accent : 0x00FFFFFF, on ? 220 : 30);
             fb_text_at(f, vfs[i].path, 72, y + 10, 2,
                        on ? 0x00FFFFFF : 0x00D7DEEC);
@@ -400,7 +410,7 @@ static void scr_files(fb_t *f)
                            0x009FC1FF);
         }
         fb_text_centered(f,
-            "Enter: dosyayi kendi uygulamasinda ac  |  Esc: geri",
+            "Enter: dosyayı kendi uygulamasında aç  |  Esc: geri",
             (int)f->w / 2, (int)f->h - 44, 1, 0x005D6B84);
 
         evt("FRAME:FILES");
@@ -429,25 +439,25 @@ static void scr_files(fb_t *f)
     }
 }
 
-/* --------------------------------------------------------------- Magaza */
+/* --------------------------------------------------------------- Mağaza */
 static void store_sdk_detail(fb_t *f)
 {
     static const char *lines[] = {
-        "Uygulama ve oyun gelistirmek icin resmi SDK.",
+        "Uygulama ve oyun geliştirmek için resmi SDK.",
         "",
         "Android benzeri (PC/Dokunmatik/TV):",
         "  onCreate / onInput / onDraw / onDestroy",
         "  Intent benzeri: lumos_open(\"dosya.png\")",
         "",
-        "Konsol icin ozel oyun SDK'si:",
+        "Konsol için özel oyun SDK'si:",
         "  game_init / game_tick(girdi, dt) / game_render",
         "",
-        "Indirme:",
+        "İndirme:",
         "  git clone https://github.com/cnrcrm20-ctrl/LUMOS-SDK",
         "  python3 tools/lapp.py build ornek/ -o ornek.lapp",
         "",
         "Paketler .lapp uzantilidir; Dosyalar uygulamasi",
-        "dosya birlestirme ile otomatik acar.",
+        "dosya birleştirme ile otomatik açar.",
     };
     for (;;) {
         a_bg(f);
@@ -472,7 +482,7 @@ static void store_detail_pong(fb_t *f)
         fb_text_at(f, "Paket:    uygulama/pong.lapp", 56, 220, 2, 0x0093A1BD);
         fb_text_at(f, "Saglayici: LUMOS Sistem (kurulu)", 56, 260, 2,
                    0x0093A1BD);
-        fb_text_at(f, "Tur:      oyun  |  SDK: console", 56, 300, 2,
+        fb_text_at(f, "Tür:      oyun  |  SDK: console", 56, 300, 2,
                    0x0093A1BD);
         fb_text_at(f, "Oynatmak: Oyunlar > Pong", 56, 360, 2, 0x002FD08A);
         fb_text_centered(f, "Esc: geri", (int)f->w / 2, (int)f->h - 44, 1,
@@ -488,29 +498,29 @@ static void scr_store(fb_t *f)
     int sel = 0;
     typedef struct { const char *name; const char *state; } srow_t;
     static const srow_t rows[] = {
-        { "Tarayici",       "Kurulu" },
+        { "Tarayıcı",       "Kurulu" },
         { "Pong",           "Kurulu" },
-        { "AI Asistan",     "Kapali - yol haritasinda" },
-        { "Ag uygulamalari","Yakinda (M4 ag surucusu)" },
-        { "LUMOS SDK",      "GitHub - gelistir" },
+        { "AI Asistan",     "Kapalı - yol haritasında" },
+        { "Ağ uygulamaları","Yakında (M4 ağ sürücüsü)" },
+        { "LUMOS SDK",      "GitHub - geliştir" },
     };
     const int N = (int)(sizeof rows / sizeof rows[0]);
     for (;;) {
         a_bg(f);
-        a_head(f, "Magaza");
+        a_head(f, "Mağaza");
         for (int i = 0; i < N; i++) {
             int y = 104 + i * 74;
             int on = (i == sel);
             fb_round_rect(f, 48, y, (int)f->w - 96, 62, 12,
                           on ? 0x001A2338 : 0x00121728, 235);
-            fb_rect_outline(f, 48, y, (int)f->w - 96, 62, on ? 2 : 1,
+            out_r(f, 48, y, (int)f->w - 96, 62, on ? 2 : 1,
                             on ? g_accent : 0x00FFFFFF, on ? 220 : 30);
             fb_text_at(f, rows[i].name, 72, y + 10, 2,
                        on ? 0x00FFFFFF : 0x00D7DEEC);
             fb_text_at(f, rows[i].state, 72, y + 38, 1,
                        (i == 2 || i == 3) ? 0x00FFC94F : 0x002FD08A);
         }
-        fb_text_centered(f, "Enter: ac  |  Esc: geri", (int)f->w / 2,
+        fb_text_centered(f, "Enter: aç  |  Esc: geri", (int)f->w / 2,
                          (int)f->h - 44, 1, 0x005D6B84);
         int k = wait_key();
         if (k == 27)
@@ -528,7 +538,7 @@ static void scr_store(fb_t *f)
     }
 }
 
-/* -------------------------------------------------------------- Tarayici */
+/* -------------------------------------------------------------- Tarayıcı */
 typedef struct {
     const char *url;
     const char *title;
@@ -537,48 +547,48 @@ typedef struct {
 
 static const page_t pages[] = {
     { "lumos://ana", "Ana Sayfa",
-      "LUMOS Tarayici - yerel baslangic sayfasi\n"
+      "LUMOS Tarayıcı - yerel başlangıç sayfası\n"
       "\n"
-      "Yerel sayfalar (adres cubuguna yazin + Enter):\n"
-      "  lumos://hakkinda   sistem hakkinda\n"
+      "Yerel sayfalar (adres çubuğuna yazın + Enter):\n"
+      "  lumos://hakkinda   sistem hakkında\n"
       "  lumos://yardim     tuslar ve ipuclari\n"
       "  lumos://sdk        gelistirici SDK (GitHub)\n"
-      "  lumos://surum      surum notlari\n"
+      "  lumos://surum      sürüm notları\n"
       "\n"
-      "Hizli: tuslara 1-4 basin.\n"
+      "Hızlı: tuşlara 1-4 basın.\n"
       "\n"
-      "Not: internet ag surucusu M4'te gelecek; simdi yalnizca\n"
-      "yerel sayfalar calisir." },
-    { "lumos://hakkinda", "LUMOS Hakkinda",
-      "LUMOS - sifirdan yazilmis isletim sistemi\n"
+      "Not: internet ağ sürücüsü M4'te gelecek; şimdi yalnızca\n"
+      "yerel sayfalar çalışır." },
+    { "lumos://hakkinda", "LUMOS Hakkında",
+      "LUMOS - sıfırdan yazılmış işletim sistemi\n"
       "\n"
-      "Kendi bootloader'i (GRUB yok), kendi cekirdegi (C + asm),\n"
-      "kendi grafik arayuzu var. Terminal ve gelistirici ekrani\n"
-      "yok; son kullanicima yonelik acilis akisi var.\n"
+      "Kendi bootloader'ı (GRUB yok), kendi çekirdeği (C + asm),\n"
+      "kendi grafik arayüzü var. Terminal ve geliştirici ekranı\n"
+      "yok; son kullanıcıya yönelik açılış akışı var.\n"
       "\n"
-      "Dort cihaz sinifi desteklenir:\n"
-      "  Masaustu (PC), Dokunmatik (tablet), TV Box, Konsol\n"
-      "Ilk acilista OOBE hangi cihaz oldugunuzu sorar.\n"
+      "Dört cihaz sınıfı desteklenir:\n"
+      "  Masaüstü (PC), Dokunmatik (tablet), TV Box, Konsol\n"
+      "İlk açılışta OOBE hangi cihaz olduğunuzu sorar.\n"
       "\n"
-      "Kapali kaynak, telif hakki saklidir." },
+      "Kapalı kaynak, telif hakkı saklıdır." },
     { "lumos://yardim", "Yardim",
-      "Kisayollar\n"
+      "Kısayollar\n"
       "\n"
-      "  Ok tuslari      gezinme / secim\n"
-      "  Enter           ac / onayla\n"
+      "  Ok tuşları      gezinme / seçim\n"
+      "  Enter           aç / onayla\n"
       "  Esc             geri / kapat\n"
-      "  Sol/Sag         tarayici adresi, tema secimi\n"
-      "  1-4             tarayicida hizli yer imi\n"
+      "  Sol/Sağ         tarayıcı adresi, tema seçimi\n"
+      "  1-4             tarayıcıda hızlı yer imi\n"
       "\n"
-      "Ayarlar'da tema rengi degistirebilirsiniz (kalici).\n"
-      "OOBE'yi sifirlamak icin: Ayarlar > OOBE'yi sifirla,\n"
-      "ardindan bilgisayari yeniden baslatin." },
+      "Ayarlar'da tema rengi değiştirebilirsiniz (kalıcı).\n"
+      "OOBE'yi sıfırlamak için: Ayarlar > OOBE'yi sıfırla,\n"
+      "ardından bilgisayarı başlatın." },
     { "lumos://sdk", "LUMOS SDK",
-      "Gelistirici SDK'si\n"
+      "Geliştirici SDK'si\n"
       "\n"
       "  git clone https://github.com/cnrcrm20-ctrl/LUMOS-SDK\n"
       "\n"
-      "Iki SDK var:\n"
+      "İki SDK var:\n"
       "  - Android benzeri uygulama SDK (PC/TV/Dokunmatik)\n"
       "    onCreate / onInput / onDraw / onDestroy\n"
       "  - Konsol oyun SDK'si\n"
@@ -588,27 +598,27 @@ static const page_t pages[] = {
       "  python3 tools/lapp.py build klasor/ -o x.lapp\n"
       "\n"
       "Uygulamalar .lapp dosyasidir; dosya birlestirme ile\n"
-      "Dosyalar uygulamasi onlari kendi turunde acar." },
-    { "lumos://surum", "Surum Notlari",
+      "Dosyalar uygulaması onları kendi türünde açar." },
+    { "lumos://surum", "Sürüm Notları",
       "LUMOS 0.3\n"
       "\n"
-      "  + Uygulama katmani: 8+1 uygulama, dosya birlestirme\n"
-      "  + Tarayici (yerel sayfalar), Dosyalar, Ayarlar,\n"
-      "    Magaza, Galeri, Bluetooth, Guc, AI (kapali)\n"
-      "  + Pong oynanabilir (konsol/oyun SDK ornegi)\n"
-      "  + Tema rengi kalici (mavi/yesil/mor)\n"
-      "  + El Torito lumos.iso + belge/SDK dosyalari\n"
-      "  + GitHub Actions CI + canli noVNC testi\n"
+      "  + Uygulama katmanı: 8+1 uygulama, dosya birleştirme\n"
+      "  + Tarayıcı (yerel sayfalar), Dosyalar, Ayarlar,\n"
+      "    Mağaza, Galeri, Bluetooth, Güç, AI (kapalı)\n"
+      "  + Pong oynanabilir (konsol/oyun SDK örneği)\n"
+      "  + Tema rengi kalıcı (mavi/yeşil/mor)\n"
+      "  + El Torito lumos.iso + belge/SDK dosyaları\n"
+      "  + GitHub Actions CI + canlı noVNC testi\n"
       "\n"
-      "Sira: ag surucusu (M4), pencere sistemi (M4),\n"
-      "kullanici modu + gercek yukleyici (M5)." },
-    { "lumos://cevrimdisi", "Cevarimdisi",
-      "Bu adreste cevrimici icerik yok.\n"
+      "Sıra: ağ sürücüsü (M4), pencere sistemi (M4),\n"
+      "kullanıcı modu + gerçek yükleyici (M5)." },
+    { "lumos://cevrimdisi", "Çevrimdışı",
+      "Bu adreste çevrimiçi içerik yok.\n"
       "\n"
-      "LUMOS su an ag surucusu olmadan calisir; internet\n"
-      "erisimi M4 yol haritasindadir.\n"
+      "LUMOS şu an ağ sürücüsü olmadan çalışır; internet\n"
+      "erişimi M4 yol haritasındadır.\n"
       "\n"
-      "Yerel sayfalar icin: lumos://ana" },
+      "Yerel sayfalar için: lumos://ana" },
 };
 
 static const page_t *find_page(const char *url)
@@ -619,7 +629,7 @@ static const page_t *find_page(const char *url)
     return 0;
 }
 
-/* Tarayici: adres cubugu + yerel sayfalar. start_url ile baslar. */
+/* Tarayici: adres çubuğu + yerel sayfalar. start_url ile baslar. */
 static void browser_run(fb_t *f, const char *start_url)
 {
     char addr[48];
@@ -636,7 +646,7 @@ static void browser_run(fb_t *f, const char *start_url)
         fb_rect(f, 0, 0, (int)f->w, 74, 0x000E1424, 242);
         fb_rect(f, 0, 73, (int)f->w, 1, g_accent, 150);
         fb_round_rect(f, 24, 16, (int)f->w - 170, 42, 10, 0x00151A2A, 240);
-        fb_rect_outline(f, 24, 16, (int)f->w - 170, 42, 1,
+        out_r(f, 24, 16, (int)f->w - 170, 42, 1,
                         alen ? g_accent : 0x00FFFFFF, alen ? 160 : 50);
         fb_text_at(f, alen ? addr : cur->url, 40, 28, 2,
                    alen ? 0x00FFFFFF : 0x009FC1FF);
@@ -671,8 +681,8 @@ static void browser_run(fb_t *f, const char *start_url)
             src++;
         }
 
-        fb_text_at(f, "Yaz + Enter: git | 1-4: yer imi | Yukari/Asagi: kaydir"
-                      " | Esc: cik",
+        fb_text_at(f, "Yaz + Enter: git | 1-4: yer imi | Yukarı/Aşağı: kaydır"
+                      " | Esc: çıkış",
                    44, (int)f->h - 40, 1, 0x005D6B84);
 
         tick++;
@@ -746,7 +756,7 @@ static void scr_media(fb_t *f)
         fb_text_centered(f, caps[idx], (int)f->w / 2, (int)f->h - 90, 2,
                          0x00FFFFFF);
         fb_text_centered(f,
-            "Sol/Sag: diger gorsel  |  Esc: geri  (video/ses: M5)",
+            "Sol/Sağ: diğer görsel  |  Esc: geri  (video/ses: M5)",
             (int)f->w / 2, (int)f->h - 50, 1, 0x005D6B84);
         int k = wait_key();
         if (k == 27)
@@ -822,7 +832,7 @@ static void play_pong(fb_t *f)
         sc[4] = '0' + (theirs % 10);
         sc[5] = 0;
         fb_text_centered(f, sc, (int)f->w / 2, 26, 4, 0x00FFFFFF);
-        fb_text_at(f, "Pong | Yukari/Asagi: raket | Esc: cik",
+        fb_text_at(f, "Pong | Yukarı/Aşağı: raket | Esc: çıkış",
                    20, (int)f->h - 34, 1, 0x005D6B84);
         delay_loops(12000);
     }
@@ -832,9 +842,9 @@ static void scr_games(fb_t *f)
 {
     int sel = 0;
     static const char *names[3] = {
-        "Pong", "Yilan", "Kendi oyununu yap (SDK)" };
+        "Pong", "Yılan", "Kendi oyununu yap (SDK)" };
     static const char *subs[3] = {
-        "Oynanabilir - konsol SDK ornegi", "Yakinda",
+        "Oynanabilir - konsol SDK örneği", "Yakında",
         "console SDK: game_tick + game_render" };
     for (;;) {
         a_bg(f);
@@ -844,7 +854,7 @@ static void scr_games(fb_t *f)
             int on = (i == sel);
             fb_round_rect(f, 60, y, (int)f->w - 120, 78, 14,
                           on ? 0x001A2338 : 0x00121728, 235);
-            fb_rect_outline(f, 60, y, (int)f->w - 120, 78, on ? 2 : 1,
+            out_r(f, 60, y, (int)f->w - 120, 78, on ? 2 : 1,
                             on ? g_accent : 0x00FFFFFF, on ? 230 : 40);
             fb_text_at(f, names[i], 84, y + 12, 3,
                        on ? 0x00FFFFFF : 0x00D7DEEC);
@@ -876,7 +886,7 @@ static void scr_bluetooth(fb_t *f)
         a_head(f, "Bluetooth");
 
         if (!found) {
-            fb_text_centered(f, "Cihaz araniyor", (int)f->w / 2, 200, 3,
+            fb_text_centered(f, "Cihaz aranıyor", (int)f->w / 2, 200, 3,
                              0x00FFFFFF);
             char dots[8];
             int d = (ticks / 18) % 4;
@@ -884,7 +894,7 @@ static void scr_bluetooth(fb_t *f)
                 dots[i] = '.';
             dots[d] = 0;
             fb_text_centered(f, dots, (int)f->w / 2, 264, 3, g_accent);
-            fb_text_centered(f, "Gercek BLE surucusu M4 yol haritasinda",
+            fb_text_centered(f, "Gerçek BLE sürücüsü M4 yol haritasında",
                              (int)f->w / 2, 350, 1, 0x005D6B84);
             ticks++;
             if (ticks > 90)
@@ -894,13 +904,13 @@ static void scr_bluetooth(fb_t *f)
             fb_text_at(f, "Bulunan cihaz:", 80, 170, 2, 0x0093A1BD);
             fb_round_rect(f, 80, 214, (int)f->w - 160, 80, 14,
                           0x001A2338, 240);
-            fb_rect_outline(f, 80, 214, (int)f->w - 160, 80, 2,
+            out_r(f, 80, 214, (int)f->w - 160, 80, 2,
                             g_accent, 220);
             fb_text_at(f, paired ? "LUMOS Kumanda  -  Eslestirildi"
                                  : "LUMOS Kumanda  -  (demo)",
                        108, 246, 2, 0x00FFFFFF);
-            fb_text_centered(f, paired ? "Enter: ayri  |  Esc: geri"
-                                       : "Enter: eslestir  |  Esc: geri",
+            fb_text_centered(f, paired ? "Enter: ayır  |  Esc: geri"
+                                       : "Enter: eşleştir  |  Esc: geri",
                              (int)f->w / 2, 350, 2, 0x005D6B84);
             int k = kbd_poll();
             if (k == 27)
@@ -913,27 +923,27 @@ static void scr_bluetooth(fb_t *f)
     }
 }
 
-/* ------------------------------------------------------------------ Guc */
+/* ------------------------------------------------------------------ Güç */
 static void scr_power(fb_t *f)
 {
     int sel = 0;
     static const char *names[3] = {
-        "Yeniden baslat", "Kapat", "Geri" };
+        "Yeniden başlat", "Kapat", "Geri" };
     for (;;) {
         a_bg(f);
-        a_head(f, "Guc");
+        a_head(f, "Güç");
         for (int i = 0; i < 3; i++) {
             int y = 150 + i * 96;
             int on = (i == sel);
             fb_round_rect(f, 160, y, (int)f->w - 320, 76, 14,
                           on ? 0x001A2338 : 0x00121728, 235);
-            fb_rect_outline(f, 160, y, (int)f->w - 320, 76, on ? 2 : 1,
+            out_r(f, 160, y, (int)f->w - 320, 76, on ? 2 : 1,
                             on ? (i == 1 ? 0x00FFC94F : g_accent)
                                : 0x00FFFFFF, on ? 235 : 40);
             fb_text_centered(f, names[i], (int)f->w / 2, y + 22, 3,
                              on ? 0x00FFFFFF : 0x00B9C4DA);
         }
-        fb_text_centered(f, "Enter: sec  |  Esc: geri", (int)f->w / 2,
+        fb_text_centered(f, "Enter: seç  |  Esc: geri", (int)f->w / 2,
                          (int)f->h - 60, 1, 0x005D6B84);
         int k = wait_key();
         if (k == 27)
@@ -953,7 +963,7 @@ static void scr_power(fb_t *f)
             if (sel == 1) {
                 e9_puts("LUMOS_EVT:POWER_OFF\n");
                 fb_vgradient(f, 0x00000000, 0x00000000);
-                fb_text_centered(f, "Kapatildi", (int)f->w / 2,
+                fb_text_centered(f, "Kapatıldı", (int)f->w / 2,
                                  (int)f->h / 2, 4, 0x005D6B84);
                 __asm__ volatile("cli");
                 for (;;)
@@ -968,12 +978,12 @@ static void scr_ai(fb_t *f)
 {
     a_bg(f);
     a_head(f, "AI Asistan");
-    fb_text_centered(f, "Kapali", (int)f->w / 2, 220, 5, 0x00FFC94F);
-    fb_text_centered(f, "Yerlesik yapay zeka yol haritasindadir.",
+    fb_text_centered(f, "Kapalı", (int)f->w / 2, 220, 5, 0x00FFC94F);
+    fb_text_centered(f, "Yerleşik yapay zeka yol haritasındadır.",
                      (int)f->w / 2, 330, 2, 0x00D7DEEC);
-    fb_text_centered(f, "Varsayilan durumu: KAPALI.",
+    fb_text_centered(f, "Varsayılan durumu: KAPALI.",
                      (int)f->w / 2, 374, 2, 0x00D7DEEC);
-    fb_text_centered(f, "Acilmasi M5+ kullanici ayarlarina baglidir.",
+    fb_text_centered(f, "Açılması M5+ kullanıcı ayarlarına bağlıdır.",
                      (int)f->w / 2, 418, 2, 0x0093A1BD);
     fb_text_centered(f, "Esc: geri", (int)f->w / 2, (int)f->h - 60, 1,
                      0x005D6B84);

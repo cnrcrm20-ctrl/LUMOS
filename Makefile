@@ -13,7 +13,7 @@ CFLAGS  := -ffreestanding -fno-builtin -fno-stack-protector -fno-pie \
 
 KOBJS := $(BUILD)/entry_64.o $(BUILD)/kernel.o $(BUILD)/fb.o \
          $(BUILD)/oobe.o $(BUILD)/shell.o $(BUILD)/kbd.o \
-         $(BUILD)/settings.o $(BUILD)/apps.o $(BUILD)/font8x8_tr.o $(BUILD)/assets.o \
+         $(BUILD)/settings.o $(BUILD)/apps.o $(BUILD)/fontatlas.o $(BUILD)/assets.o \
          $(BUILD)/texts.o
 
 ASSETS_PNG := assets/logo.png $(wildcard assets/icons/*.png)
@@ -56,6 +56,16 @@ $(BUILD)/gen/texts.c $(BUILD)/gen/texts.h &: $(BUILD)/gen/assets.c tools/png2c.p
 
 # uretilmis basliklara bagimlilik (texts.h kernel/shell tarafinda kullanilir)
 $(BUILD)/kernel.o $(BUILD)/shell.o $(BUILD)/oobe.o: $(BUILD)/gen/texts.h $(BUILD)/gen/assets.h
+$(BUILD)/fb.o: $(BUILD)/gen/fontatlas.h
+$(BUILD)/apps.o: $(BUILD)/gen/fontatlas.h
+
+# --- Poppins glif atlası (tüm arayüz metni) ---
+$(BUILD)/gen/fontatlas.c $(BUILD)/gen/fontatlas.h &: tools/gen_fontatlas.py \
+		third_party/fonts/Poppins-Regular.ttf third_party/fonts/Poppins-SemiBold.ttf
+	$(VPY) tools/gen_fontatlas.py
+
+$(BUILD)/fontatlas.o: $(BUILD)/gen/fontatlas.c $(BUILD)/gen/fontatlas.h | $(BUILD)
+	$(CC) $(CFLAGS) -c -o $@ $<
 
 $(BUILD)/texts.o: $(BUILD)/gen/texts.c $(BUILD)/gen/texts.h | $(BUILD)
 	$(CC) $(CFLAGS) -c -o $@ $<

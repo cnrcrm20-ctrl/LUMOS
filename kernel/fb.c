@@ -1,8 +1,7 @@
 /* LUMOS framebuffer cizim kutuphanesi — saf tam sayi matematigi (FP yok). */
 #include "fb.h"
 #include <stddef.h>
-#include "font8x8_basic.h"
-#include "font8x8_tr.h"
+#include "fontatlas.h"
 
 static inline uint32_t *px_at(fb_t *f, int x, int y)
 {
@@ -177,103 +176,144 @@ void fb_progress(fb_t *f, int x, int y, int w, int h, int pct)
         }
 }
 
-static int str_len(const char *s)
+/* ------------------------- metin: Poppins glif atlası ------------------- */
+
+static const lumos_font_t *font_of(int scale)
 {
-    int n = 0;
-    while (s[n]) n++;
-    return n;
+    switch (scale) {
+    case 1: return &lumos_fonts[FONT_R16];
+    case 2: return &lumos_fonts[FONT_B18];
+    case 3: return &lumos_fonts[FONT_B24];
+    default: return &lumos_fonts[FONT_B32];
+    }
 }
 
-/* Bir UTF-8 karakter cozumler; glif satirlarini dondurur (yoksa NULL).
-   s ilerletilir. */
-static const uint8_t *glyph_decode(const char **s)
+/* UTF-8 -> codepoint; s ilerletilir. */
+static const char *next_cp(const char *s, uint32_t *cp)
 {
-    unsigned char b = (unsigned char)**s;
-    if (b == 0)
-        return NULL;
+    unsigned char b = (unsigned char)*s;
     if (b < 0x80) {
-        *s += 1;
-        return (const uint8_t *)font8x8_basic[b];
+        *cp = b;
+        return s + 1;
     }
-    uint16_t cp;
-    if ((b & 0xE0) == 0xC0 && ((*s)[1] & 0xC0) == 0x80) {
-        cp = (uint16_t)((b & 0x1F) << 6) | ((*s)[1] & 0x3F);
-        *s += 2;
-    } else {
-        *s += 1;
-        return NULL;
+    if ((b & 0xE0) == 0xC0 && ((unsigned char)s[1] & 0xC0) == 0x80) {
+        *cp = (uint32_t)((b & 0x1F) << 6) | ((unsigned char)s[1] & 0x3F);
+        return s + 2;
     }
-    for (int i = 0; i < lumos_tr_glyph_count; i++)
-        if (lumos_tr_glyphs[i].cp == cp)
-            return lumos_tr_glyphs[i].rows;
-    return NULL;                       /* bilinmeyen karakter: atla */
+    if ((b & 0xF0) == 0xE0 && ((unsigned char)s[1] & 0xC0) == 0x80 &&
+        ((unsigned char)s[2] & 0xC0) == 0x80) {
+        *cp = (uint32_t)((b & 0x0F) << 12) |
+              (((unsigned char)s[1] & 0x3F) << 6) |
+              ((unsigned char)s[2] & 0x3F);
+        return s + 3;
+    }
+    *cp = '?';
+    return s + 1;
 }
 
-/* 4x4 supersample ile antialias'li metin (bit0 = sol piksel). */
-static void draw_text(fb_t *f, const char *s, int x0, int y, int scale,
-                      uint32_t color)
+static const lumos_glyph_t *find_glyph(const lumos_font_t *fo, uint32_t cp)
 {
-    if (scale < 1)
-        return;
-    int char_w = 8 * scale;
-    int spacing = scale;
-    int gx = x0;
-    const int ss = 4;
+    int lo = 0, hi = (int)fo->n - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2;
+        if (fo->cps[mid] == cp)
+            return &fo->glyphs[mid];
+        if (fo->cps[mid] < cp)
+            lo = mid + 1;
+        else
+            hi = mid - 1;
+    }
+    return NULL;
+}
 
+/* Metin genişliği (piksel); '\n' varsa en uzun satır. */
+int fb_text_w(const char *s, int scale)
+{
+    const lumos_font_t *fo = font_of(scale);
+    int best = 0, line = 0;
     while (*s) {
-        const char *before = s;
-        const uint8_t *glyph = glyph_decode(&s);
-        if (glyph == 0) {
-            if (s == before)
-                s++;
+        if (*s == '\n') {
+            if (line > best)
+                best = line;
+            line = 0;
+            s++;
             continue;
         }
-        for (int py = 0; py < char_w; py++) {
-            for (int px = 0; px < char_w; px++) {
-                int hits = 0;
-                for (int sy = 0; sy < ss; sy++) {
-                    int src_y = (py * ss + sy) / (scale * ss);
-                    uint8_t bits = glyph[src_y];
-                    for (int sx = 0; sx < ss; sx++) {
-                        int src_x = (px * ss + sx) / (scale * ss);
-                        if ((bits >> (src_x & 7)) & 1)
-                            hits++;
-                    }
-                }
-                if (!hits)
-                    continue;
-                fb_blend(f, gx + px, y + py, color, hits * 255 / (ss * ss));
-            }
+        if (((unsigned char)*s & 0xC0) == 0x80) {
+            s++;
+            continue;
         }
-        gx += char_w + spacing;
+        uint32_t cp;
+        s = next_cp(s, &cp);
+        const lumos_glyph_t *g = find_glyph(fo, cp);
+        line += g ? (int)g->adv : 0;
+    }
+    return line > best ? line : best;
+}
+
+/* A4 glif bölgesini renkle boyayarak çiz. */
+static void glyph_blit(fb_t *f, const lumos_font_t *fo,
+                       const lumos_glyph_t *g, int x0, int y0, uint32_t color)
+{
+    uint32_t cr = (color >> 16) & 0xFF;
+    uint32_t cg = (color >> 8) & 0xFF;
+    uint32_t cb = color & 0xFF;
+    for (int j = 0; j < (int)fo->h; j++) {
+        int yy = y0 + j;
+        if (yy < 0 || (uint32_t)yy >= f->h)
+            continue;
+        const unsigned char *row = fo->a4 + (size_t)j * fo->stride;
+        for (int i = 0; i < (int)g->w; i++) {
+            int xx = x0 + i;
+            if (xx < 0 || (uint32_t)xx >= f->w)
+                continue;
+            int sx = (int)g->x + i;
+            unsigned char a = (unsigned char)
+                (((row[sx >> 1] >> ((sx & 1) ? 0 : 4)) & 0xF) * 17);
+            if (!a)
+                continue;
+            uint32_t *p = px_at(f, xx, yy);
+            uint32_t br = (*p >> 16) & 0xFF;
+            uint32_t bgc = (*p >> 8) & 0xFF;
+            uint32_t bb = *p & 0xFF;
+            br += ((int)(cr - br) * a) >> 8;
+            bgc += ((int)(cg - bgc) * a) >> 8;
+            bb += ((int)(cb - bb) * a) >> 8;
+            *p = 0xFF000000 | (br << 16) | (bgc << 8) | bb;
+        }
     }
 }
 
 void fb_text_at(fb_t *f, const char *s, int x, int y, int scale, uint32_t color)
 {
-    draw_text(f, s, x, y, scale, color);
-}
-
-/* UTF-8 glyph sayisi (bayit degil) — Turkce harfler 2 bayt. */
-static int str_glyphs(const char *s)
-{
-    int n = 0;
-    for (; *s; s++)
-        if (((unsigned char)*s & 0xC0) != 0x80)
-            n++;
-    return n;
+    const lumos_font_t *fo = font_of(scale);
+    int pen = x, top = y;
+    while (*s) {
+        if (*s == '\n') {
+            pen = x;
+            top += (int)fo->h;
+            s++;
+            continue;
+        }
+        if (((unsigned char)*s & 0xC0) == 0x80) {
+            s++;
+            continue;
+        }
+        uint32_t cp;
+        s = next_cp(s, &cp);
+        const lumos_glyph_t *g = find_glyph(fo, cp);
+        if (!g)
+            continue;
+        if (g->w && top + (int)fo->h > 0 && top < (int)f->h)
+            glyph_blit(f, fo, g, pen, top, color);
+        pen += (int)g->adv;
+    }
 }
 
 void fb_text_centered(fb_t *f, const char *s, int cx, int y, int scale,
                       uint32_t color)
 {
-    int len = str_glyphs(s);
-    if (len == 0)
-        return;
-    int char_w = 8 * scale;
-    int spacing = scale;
-    int total = len * char_w + (len - 1) * spacing;
-    draw_text(f, s, cx - total / 2, y, scale, color);
+    fb_text_at(f, s, cx - fb_text_w(s, scale) / 2, y, scale, color);
 }
 
 /* ---------------------------- gorseller ---------------------------- */
@@ -365,4 +405,124 @@ void fb_image_a4_centered(fb_t *f, const image_a4_t *img, int cx, int y,
                           uint32_t color)
 {
     fb_image_a4(f, img, cx - img->w / 2, y, color);
+}
+
+/* ----------------------- arka plan / cam yüzeyler ------------------------ */
+
+#define BG_W 1024
+#define BG_H 768
+static uint32_t bg_cache[BG_W * BG_H];
+static int bg_ready;
+
+static void bg_blend(uint32_t *p, uint32_t color, uint32_t a)
+{
+    uint32_t sr = (color >> 16) & 0xFF;
+    uint32_t sg = (color >> 8) & 0xFF;
+    uint32_t sb = color & 0xFF;
+    uint32_t dr = (*p >> 16) & 0xFF;
+    uint32_t dg = (*p >> 8) & 0xFF;
+    uint32_t db = *p & 0xFF;
+    dr += ((int)(sr - dr) * (int)a) >> 8;
+    dg += ((int)(sg - dg) * (int)a) >> 8;
+    db += ((int)(sb - db) * (int)a) >> 8;
+    *p = 0xFF000000 | (dr << 16) | (dg << 8) | db;
+}
+
+/* Yumuşak radyal hale: a = amp * (1 - t^2)^2 benzeri (Q8). */
+static void bg_halo(int cx, int cy, int r, uint32_t color, int amp)
+{
+    int x0 = cx - r, x1 = cx + r, y0 = cy - r, y1 = cy + r;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > BG_W) x1 = BG_W;
+    if (y1 > BG_H) y1 = BG_H;
+    long r2 = (long)r * r;
+    for (int y = y0; y < y1; y++) {
+        long dy = y - cy;
+        for (int x = x0; x < x1; x++) {
+            long dx = x - cx;
+            long d2 = dx * dx + dy * dy;
+            if (d2 >= r2)
+                continue;
+            long u = (r2 - d2) * 256 / r2;        /* 0..256 */
+            long a = (long)amp * u * u / (256 * 256);
+            if (a > 0)
+                bg_blend(&bg_cache[y * BG_W + x], color, (uint32_t)a);
+        }
+    }
+}
+
+static void bg_render(void)
+{
+    /* taban gradyan: #0D1326 (üst) -> #090D1A (alt) */
+    for (int y = 0; y < BG_H; y++) {
+        int t = y * 255 / (BG_H - 1);
+        uint32_t r = (uint32_t)(0x0D + ((0x09 - 0x0D) * t >> 8));
+        uint32_t g = (uint32_t)(0x13 + ((0x0D - 0x13) * t >> 8));
+        uint32_t b = (uint32_t)(0x26 + ((0x1A - 0x26) * t >> 8));
+        uint32_t col = 0xFF000000 | (r << 16) | (g << 8) | b;
+        for (int x = 0; x < BG_W; x++)
+            bg_cache[y * BG_W + x] = col;
+    }
+    bg_halo(210, 130, 430, 0x4F8CFF, 60);   /* mavi sol üst */
+    bg_halo(880, 210, 380, 0x22D3EE, 42);   /* camgöbeği sağ üst */
+    bg_halo(830, 670, 470, 0xA78BFA, 54);   /* mor sağ alt */
+    bg_halo(120, 690, 350, 0x4F8CFF, 34);   /* sönük mavi sol alt */
+    bg_ready = 1;
+}
+
+/* Önceden hesaplanmış gradyan+halo zeminini kopyala (hızlı). */
+void fb_bg(fb_t *f)
+{
+    if (!bg_ready)
+        bg_render();
+    if (f->w > BG_W || f->h > BG_H) {
+        fb_vgradient(f, 0x000D1326, 0x00090D1A);
+        return;
+    }
+    for (uint32_t y = 0; y < f->h; y++) {
+        uint32_t *d = (uint32_t *)((uint8_t *)f->px + y * f->pitch);
+        const uint32_t *src = &bg_cache[y * BG_W];
+        for (uint32_t x = 0; x < f->w; x++)
+            d[x] = src[x];
+    }
+}
+
+/* Yuvarlak köşeli çerçeve (1..t piksel kalınlık). */
+void fb_round_outline(fb_t *f, int x, int y, int w, int h, int r, int t,
+                      uint32_t color, uint32_t alpha)
+{
+    if (w <= 0 || h <= 0 || t <= 0)
+        return;
+    if (t * 2 > w) t = w / 2;
+    if (t * 2 > h) t = h / 2;
+    if (t <= 0)
+        return;
+    int ir = r - t;
+    if (ir < 0)
+        ir = 0;
+    int irw = w - 2 * t, irh = h - 2 * t;
+    for (int yy = y; yy < y + h; yy++) {
+        for (int xx = x; xx < x + w; xx++) {
+            uint32_t aout = (uint32_t)round_mask(f, x, y, w, h, r, xx, yy, 255);
+            uint32_t ain = (irw > 0 && irh > 0)
+                ? (uint32_t)round_mask(f, x + t, y + t, irw, irh, ir,
+                                       xx, yy, 255) : 0;
+            if (aout <= ain)
+                continue;
+            fb_blend(f, xx, yy, color,
+                     (alpha * (aout - ain)) >> 8);
+        }
+    }
+}
+
+/* Yarı saydam cam yüzey: gövde + üst ışık + alt gölge + parlak kenarlık. */
+void fb_glass(fb_t *f, int x, int y, int w, int h, int r, uint32_t alpha)
+{
+    fb_round_rect(f, x, y, w, h, r, 0x0B1120, alpha);
+    fb_round_rect(f, x + 1, y + 1, w - 2, (h - 2) / 2,
+                  r > 1 ? r - 1 : 1, 0x2A3856, alpha / 3);
+    if (h > 14)
+        fb_round_rect(f, x + 3, y + h - 8, w - 6, 5, 3, 0x000000, alpha / 3);
+    fb_round_outline(f, x, y, w, h, r, 1, 0x00FFFFFF, 96);
 }

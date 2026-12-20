@@ -24,3 +24,5 @@ void settings_factory_reset(void);   /* OOBE'yi tekrar zorlar */
 
 int rtc_hour(void);
 int rtc_minute(void);
+int rtc_month(void);
+int rtc_day(void);
