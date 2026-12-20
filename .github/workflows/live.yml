@@ -42,21 +42,31 @@ jobs:
 
       - name: QEMU baslat (VNC :0)
         run: |
+          command -v qemu-system-x86_64
+          launch() {
+            qemu-system-x86_64 \
+              -cdrom lumos.iso -m 512 -smp 2 "$@" \
+              -vga std -display none -vnc :0 \
+              -monitor unix:/tmp/qmon,server,nowait \
+              > qemu.log 2>&1 &
+            echo $! > qemu.pid
+          }
           if [ -e /dev/kvm ]; then
-            KVM="-enable-kvm -cpu host"
-            echo "KVM: var"
+            echo "KVM denenecek"
+            launch -enable-kvm -cpu host
           else
-            KVM=""
-            echo "KVM: yok (TCG)"
+            echo "KVM yok (TCG)"
+            launch
           fi
-          qemu-system-x86_64 \
-            -cdrom lumos.iso -m 512 -smp 2 $KVM \
-            -vga std -display none -vnc :0 \
-            -monitor unix:/tmp/qmon,server,nowait \
-            > qemu.log 2>&1 &
-          echo $! > qemu.pid
           sleep 5
-          kill -0 $(cat qemu.pid) || { echo "QEMU baslamadi"; cat qemu.log; exit 1; }
+          if ! kill -0 $(cat qemu.pid) 2>/dev/null; then
+            echo "ilk deneme dustu, TCG ile tekrar:"
+            cat qemu.log
+            launch
+            sleep 5
+            kill -0 $(cat qemu.pid) 2>/dev/null || {
+              echo "QEMU baslamadi"; cat qemu.log; exit 1; }
+          fi
           echo "QEMU ayakta pid=$(cat qemu.pid)"
 
       - name: noVNC (websockify) baslat
