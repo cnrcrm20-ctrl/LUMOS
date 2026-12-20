@@ -49,6 +49,29 @@ void settings_save(uint8_t mode)
     cmos_write(0x6F, (uint8_t)(SETTINGS_MAGIC0 + SETTINGS_MAGIC1 + mode));
 }
 
+/* Tema: 0x6A = idx, 0x6B = idx ^ 0x5A (basit dogrulama) */
+int settings_theme_load(void)
+{
+    uint8_t v = cmos_read(0x6A);
+    uint8_t c = cmos_read(0x6B);
+    if (c != (uint8_t)(v ^ 0x5A) || v > 2)
+        return -1;
+    return (int)v;
+}
+
+void settings_theme_save(uint8_t idx)
+{
+    cmos_write(0x6A, idx);
+    cmos_write(0x6B, (uint8_t)(idx ^ 0x5A));
+}
+
+void settings_factory_reset(void)
+{
+    /* magic'i kir — sonraki acilista OOBE */
+    cmos_write(0x6C, 0);
+    cmos_write(0x6D, 0);
+}
+
 static int bcd2bin(uint8_t v)
 {
     return (v >> 4) * 10 + (v & 0x0F);

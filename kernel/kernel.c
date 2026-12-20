@@ -6,6 +6,7 @@
 #include "fb.h"
 #include "settings.h"
 #include "assets.h"
+#include "apps.h"
 #include "texts.h"
 
 fb_t g_fb;                            /* OOBE/shell paylasir */
@@ -101,6 +102,13 @@ void kernel_main(const boot_info_t *bi)
 
     render_splash(bi);
     e9_puts("LUMOS_EVT:SPLASH_DONE\n");
+
+    {
+        extern void theme_apply(int);
+        int th = settings_theme_load();
+        if (th >= 0)
+            theme_apply(th);
+    }
 
     uint8_t mode;
     if (settings_load(&mode)) {

@@ -17,5 +17,10 @@ int  settings_load(uint8_t *mode);   /* 1 = gecerli ayar bulundu */
 void settings_save(uint8_t mode);
 
 /* RTC saati (BCD -> 0..23 / 0..59); okunamazsa -1 */
+/* Tema aksani (0=mavi,1=yesil,2=mor); -1 = kayit yok */
+int settings_theme_load(void);
+void settings_theme_save(uint8_t idx);
+void settings_factory_reset(void);   /* OOBE'yi tekrar zorlar */
+
 int rtc_hour(void);
 int rtc_minute(void);

@@ -13,7 +13,7 @@ CFLAGS  := -ffreestanding -fno-builtin -fno-stack-protector -fno-pie \
 
 KOBJS := $(BUILD)/entry_64.o $(BUILD)/kernel.o $(BUILD)/fb.o \
          $(BUILD)/oobe.o $(BUILD)/shell.o $(BUILD)/kbd.o \
-         $(BUILD)/settings.o $(BUILD)/font8x8_tr.o $(BUILD)/assets.o \
+         $(BUILD)/settings.o $(BUILD)/apps.o $(BUILD)/font8x8_tr.o $(BUILD)/assets.o \
          $(BUILD)/texts.o
 
 ASSETS_PNG := assets/logo.png $(wildcard assets/icons/*.png)
@@ -53,6 +53,9 @@ $(BUILD)/%.o: kernel/%.c $(BUILD)/gen/assets.h | $(BUILD)
 
 $(BUILD)/gen/texts.c $(BUILD)/gen/texts.h &: $(BUILD)/gen/assets.c tools/png2c.py
 	$(VPY) tools/png2c.py --alpha4
+
+# uretilmis basliklara bagimlilik (texts.h kernel/shell tarafinda kullanilir)
+$(BUILD)/kernel.o $(BUILD)/shell.o $(BUILD)/oobe.o: $(BUILD)/gen/texts.h $(BUILD)/gen/assets.h
 
 $(BUILD)/texts.o: $(BUILD)/gen/texts.c $(BUILD)/gen/texts.h | $(BUILD)
 	$(CC) $(CFLAGS) -c -o $@ $<

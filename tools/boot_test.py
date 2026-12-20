@@ -70,6 +70,7 @@ class Machine:
         self.kbd_resp = None           # kontrolcu/komut cevabi
         self.fail_kbd = (scenario == "noinput")
         self.cmos_idx = 0
+        self.tour = 0
         self.marks = {}
         self.err = None
 
@@ -288,6 +289,8 @@ class Machine:
     # ------------------------------------------------------- olay senaryosu
     def _plan(self, evt):
         """Olay -> yapilacak islemler (ekran goruntusu / tus enjeksiyonu)."""
+        if self.scenario == "apptour":
+            return self._plan_tour(evt)
         m = self.target_mode
         rights = [0xE0, 0x4D, 0xE0, 0xCD] * m      # sag ok x m
         enter = [0x1C, 0x9C]
@@ -311,6 +314,57 @@ class Machine:
         if evt.startswith(b"LUMOS_EVT:SHELL:"):
             name = evt.split(b":")[-1].strip().decode()
             return [("shot", f"shell_{name.lower()}"), ("stop", None)]
+        return []
+
+    def _plan_tour(self, evt):
+        """Uygulama turu: Ayarlar -> Dosyalar -> txt -> Tarayici.
+        Cekimler FRAME olaylarinda yapilir (ekran o an cizilmis olur)."""
+        enter = [0x1C, 0x9C]
+        esc = [0x01, 0x81]
+        right = [0xE0, 0x4D, 0xE0, 0xCD]
+        s = self.tour
+        if s == 0 and evt.startswith(b"LUMOS_EVT:SHELL:"):
+            self.tour = 1
+            return [("inject", enter)]
+        if s == 1 and evt == b"LUMOS_EVT:APP:FRAME:SETTINGS\n":
+            self.tour = 2
+            return [("shot", "app_settings"), ("inject", esc)]
+        if s == 2 and evt == b"LUMOS_EVT:APP_BACK\n":
+            self.tour = 3
+            return [("inject", right)]
+        if s == 3 and evt.startswith(b"LUMOS_EVT:SHELL:"):
+            self.tour = 4
+            return [("inject", enter)]
+        if s == 4 and evt == b"LUMOS_EVT:APP:FILES\n":
+            self.tour = 5
+            return []
+        if s == 5 and evt == b"LUMOS_EVT:APP:FRAME:FILES\n":
+            self.tour = 6
+            return [("shot", "app_files"), ("inject", enter)]
+        if s == 6 and evt == b"LUMOS_EVT:APP:OPEN_FILE\n":
+            self.tour = 7
+            return []
+        if s == 7 and evt == b"LUMOS_EVT:APP:FRAME:VIEWER\n":
+            self.tour = 8
+            return [("shot", "file_viewer"), ("inject", esc + esc)]
+        if s == 8 and evt == b"LUMOS_EVT:APP_BACK\n":
+            self.tour = 9
+            return [("inject", right + right)]
+        if s == 9 and evt.startswith(b"LUMOS_EVT:SHELL:"):
+            self.tour = 10
+            return [("inject", enter)]
+        if s == 10 and evt == b"LUMOS_EVT:APP:BROWSER\n":
+            self.tour = 11
+            return []
+        if s == 11 and evt == b"LUMOS_EVT:APP:FRAME:BROWSER\n":
+            self.tour = 12
+            return [("shot", "app_browser"), ("inject", esc)]
+        if s == 12 and evt == b"LUMOS_EVT:APP_BACK\n":
+            self.tour = 13
+            return []
+        if s == 13 and evt.startswith(b"LUMOS_EVT:SHELL:"):
+            self.tour = 14
+            return [("shot", "shell_final"), ("stop", None)]
         return []
 
     def _handle_e9(self):
@@ -496,6 +550,22 @@ def main():
         expect(any(b"SHELL:" in e for e in m.events),
                "CHS ile yukleme + shell", failures)
         expect(not m.err, "CHS: hata yok", failures)
+
+    # --- uygulama turu: kartlar acilir, dosya birlestirme calisir ---
+    mt = Machine(img, cmos=m1.cmos, scenario="apptour", inject=True)
+    print("boot_test: apptour (uygulama turu) ...")
+    mt.run()
+    for nm in ("app_settings", "app_files", "file_viewer", "app_browser",
+               "shell_final"):
+        expect(os.path.exists(os.path.join(BUILD, f"shot_{nm}.png")),
+               f"uygulama ekrani: {nm}", failures)
+    expect(b"LUMOS_EVT:APP:SETTINGS\n" in mt.events,
+           "Ayarlar uygulamasi acildi", failures)
+    expect(b"LUMOS_EVT:APP:OPEN_FILE\n" in mt.events,
+           "dosya birlestirme: txt kendi uygulamasinda acildi", failures)
+    expect(b"LUMOS_EVT:APP:BROWSER\n" in mt.events,
+           "tarayici uygulamasi acildi", failures)
+    expect(not mt.err, "apptour: hata yok", failures)
 
     if failures:
         print(f"boot_test: FAIL ({len(failures)})")

@@ -1,0 +1,123 @@
+name: Live noVNC
+
+# Canli test: QEMU'da lumos.iso'yu baslatir, noVNC uzerinden tarayiciniza
+# ekran linki verir. Manuel baslatilir (workflow_dispatch).
+# Cikti: job ozetindeki "CANLI LINK" adresi; ~25 dakika yasar.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sure_dk:
+        description: "Yasam suresi (dakika)"
+        required: false
+        default: "25"
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Kaynak kodu al
+        uses: actions/checkout@v4
+
+      - name: Python + QEMU + noVNC kur
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 websockify novnc socat
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet pillow
+
+      - name: Derle + ISO
+        run: |
+          make
+          make iso
+
+      - name: cloudflared indir
+        run: |
+          curl -sL -o cloudflared \
+            https://github.com/cloudflared/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x cloudflared
+
+      - name: QEMU baslat (VNC :0)
+        run: |
+          if [ -e /dev/kvm ]; then
+            KVM="-enable-kvm -cpu host"
+            echo "KVM: var" | tee -a qemu.log
+          else
+            KVM=""
+            echo "KVM: yok (TCG)" | tee -a qemu.log
+          fi
+          qemu-system-x86_64 \
+            -cdrom lumos.iso -m 512 -smp 2 $KVM \
+            -vga std -display none -vnc :0 \
+            -monitor unix:/tmp/qmon,server,nowait \
+            >> qemu.log 2>&1 &
+          echo $! > qemu.pid
+          sleep 4
+          pgrep -a qemu-system >> qemu.log || true
+
+      - name: noVNC + cloudflared baslat, linki yayinla
+        run: |
+          # websockify: VNC(:5900) -> noVNC(:6080)
+          websockify --web=/usr/share/novnc 6080 localhost:5900 \
+            >> websockify.log 2>&1 &
+          echo $! > websockify.pid
+          sleep 2
+          # cloudflared hizli tunnel
+          ./cloudflared tunnel --url http://localhost:6080 \
+            > tunnel.log 2>&1 &
+          echo $! > tunnel.pid
+          # URL'yi bekle
+          for i in $(seq 1 60); do
+            URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' \
+                  tunnel.log | head -1)
+            [ -n "$URL" ] && break
+            sleep 2
+          done
+          if [ -z "$URL" ]; then
+            echo "Tunnel kurulamadi" | tee -a tunnel.log
+            cat tunnel.log
+            exit 1
+          fi
+          echo "CANLI LINK: $URL" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "$URL" > live_url.txt
+          {
+            echo "## LUMOS canli test"
+            echo ""
+            echo "**Link:** $URL"
+            echo ""
+            echo "1024x768 VNC — noVNC penceresini 720p'ye olceklendirin."
+            echo "Oklar + Enter ile gezin; Esc geri. Sure: ${{ inputs.sure_dk }} dk."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Ekranlari periyodik kaydet + bekle
+        run: |
+          SURE=$(( ${{ inputs.sure_dk }} * 60 ))
+          END=$(( $(date +%s) + SURE ))
+          i=0
+          while [ $(date +%s) -lt $END ]; do
+            i=$((i+1))
+            printf 'screendump /home/runner/work/LUMOS/LUMOS/live_%02d.png\n' "$i" \
+              | socat - unix-connect:/tmp/qmon >/dev/null 2>&1 || true
+            sleep 15
+          done
+
+      - name: Ekran goruntulerini artifact yap
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumos-live-${{ github.run_id }}
+          path: |
+            live_*.png
+            live_url.txt
+            qemu.log
+            tunnel.log
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Durdur
+        if: always()
+        run: |
+          [ -f tunnel.pid ] && kill $(cat tunnel.pid) 2>/dev/null || true
+          [ -f websockify.pid ] && kill $(cat websockify.pid) 2>/dev/null || true
+          [ -f qemu.pid ] && kill $(cat qemu.pid) 2>/dev/null || true

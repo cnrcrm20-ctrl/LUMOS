@@ -6,6 +6,7 @@
 #include "kbd.h"
 #include "settings.h"
 #include "assets.h"
+#include "apps.h"
 #include "texts.h"
 
 extern void e9_puts(const char *s);       /* kernel.c */
@@ -41,9 +42,9 @@ static void draw_card(fb_t *f, int x, int y, int w, int h, int sel,
                       const char *desc)
 {
     if (sel) {
-        fb_round_rect(f, x - 5, y - 5, w + 10, h + 10, 20, 0x004F8CFF, 70);
+        fb_round_rect(f, x - 5, y - 5, w + 10, h + 10, 20, g_accent, 70);
         fb_round_rect(f, x, y, w, h, 16, 0x001A2338, 245);
-        fb_rect_outline(f, x, y, w, h, 3, 0x004F8CFF, 255);
+        fb_rect_outline(f, x, y, w, h, 3, g_accent, 255);
     } else {
         fb_round_rect(f, x, y, w, h, 16, 0x00151A2A, 225);
         fb_rect_outline(f, x, y, w, h, 1, 0x00FFFFFF, 34);
@@ -55,7 +56,7 @@ static void draw_card(fb_t *f, int x, int y, int w, int h, int sel,
                      sel ? 0x009FC1FF : 0x008A93A6);
     if (sel)
         fb_round_rect(f, x + w / 2 - 18, y + h - 26, 36, 6, 3,
-                      0x004F8CFF, 255);
+                      g_accent, 255);
 }
 
 static const image_a4_t txt_oobe_title = {
@@ -98,7 +99,7 @@ static void draw_button(fb_t *f, int x, int y, int w, int h,
                         const char *label, int focus)
 {
     if (focus) {
-        fb_round_rect(f, x, y, w, h, 14, 0x004F8CFF, 255);
+        fb_round_rect(f, x, y, w, h, 14, g_accent, 255);
         fb_text_centered(f, label, x + w / 2, y + (h - 24) / 2, 3,
                          0x00FFFFFF);
     } else {
@@ -118,7 +119,7 @@ static void render_confirm(fb_t *f, int mode, int focus)
     int cw = 640, ch = 250;
     int x = cx - cw / 2, y = 190;
     fb_round_rect(f, x, y, cw, ch, 20, 0x001A2338, 245);
-    fb_rect_outline(f, x, y, cw, ch, 2, 0x004F8CFF, 140);
+    fb_rect_outline(f, x, y, cw, ch, 2, g_accent, 140);
 
     const mode_card_t *m = &cards[mode];
     fb_blit_scaled(f, m->icon, x + 48, y + (ch - 110) / 2, 110, 110);

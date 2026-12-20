@@ -26,6 +26,27 @@ Dağıtılabilir (Windows gibi), 64-bit, fare + klavye + dokunmatik girişli.
 - **Test**: OOBE akışı, kalıcılık, cihaz-yok ekranı, CHS yolu — 7 senaryo,
   marker başına PNG
 
+### M3 — Uygulama katmanı + SDK + dolu ISO + Actions ✅
+- **Global kart defteri** (`kernel/apps.c`): PC/telefon/TV/konsol aynı
+  uygulama kayıtlarını paylaşır; mod = görünürlük maskesi
+- **8+1 uygulama**: Ayarlar (tema kalıcı + OOBE sıfırlama), Dosyalar,
+  Magaza, **Tarayıcı** (yerel `lumos://` sayfaları, adres yazımı),
+  Medya, Oyunlar (**Pong** oynanabilir), Bluetooth (demo), Guc
+  (yeniden başlat/kapat), AI (kapalı)
+- **Dosya birleştirme**: `.txt`→görüntüleyici, `.png`→galeri,
+  `.md`→tarayıcı, `.lapp`→Magaza
+- **SDK**: `sdk/` — Android-benzeri yaşam döngüsü (onCreate/onInput/
+  onDraw/onDestroy + Intent benzeri `lumos_open`) ve konsol oyun SDK'sı
+  (game_init/tick/render); `tools/lapp.py` ile `.lapp` paketi;
+  ayrı repo: **github.com/cnrcrm20-ctrl/LUMOS-SDK**
+- **Dolu ISO**: `mkis0.py` gerçek ISO9660 (README/DOCS/GORSELLER/SDK +
+  LUMOS.IMG), pycdlib doğrulamalı
+- **Actions**: `ci.yml` (build + test + SDK testi + ISO doğrulama +
+  ekran görüntüleri artifact), `live.yml` (QEMU + noVNC + cloudflared →
+  canlı ekran linki, 720p'ye ölçeklenebilir)
+- **Test**: 7 senaryo + uygulama turu (Ayarlar → Dosyalar → txt →
+  Tarayıcı), FRAME olayları ile doğru kare yakalama
+
 ## Sıradakiler
 
 ### M2 (çekirdek) — Kesintiler ve giriş aygıtları

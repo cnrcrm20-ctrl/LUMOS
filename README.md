@@ -6,7 +6,7 @@ Hedef: son kullanıcıya yönelik — terminal/konsol yok, geliştirici boot ekr
 Windows / tvOS gibi "ürün" hissi veren, dağıtılabilir bir masaüstü işletim sistemi.
 Kapalı kaynak (proprietary) — tüm hakları saklıdır.
 
-## Şu anki durum (M2 — OOBE + 4 mod + ISO)
+## Şu anki durum (M3 — Uygulamalar + SDK + dolu ISO + Actions)
 
 `lumos.iso` / `lumos.img` açılışta şunları yapar:
 
@@ -28,15 +28,39 @@ Kapalı kaynak (proprietary) — tüm hakları saklıdır.
 5. **Varlıklar** — Pillow ile üretilen özgün geometrik logo + 12 flat/glass
    ikon; büyük başlıklar **Poppins** (SOF/OFL) ile önceden render edilip
    4-bit alfa olarak gömülür, küçük metinler TR destekli 8x8 bitmap.
-6. **Test altyapısı** — QEMU/KVM gerektirmez: `tools/boot_test.py` Unicorn
-   üzerinde INT 10h/13h + klavye portları + CMOS'u taklit eder; OOBE akışını
-   (kart seçimi → onay → Bitir → shell), kalıcılığı, "bağlan" ekranını ve
-   CHS yolunu senaryolar halinde koşar, her marker'da PNG üretir.
+6. **Uygulama katmanı (M3)** — `kernel/apps.c` tek **kart defteri**: PC /
+   telefon(dokunmatik) / TV / konsol **aynı uygulama kayıtlarını paylaşır**
+   (global kart tanımı), her uygulama hangi modlarda göründüğünü ve hangi
+   dosyaları açtığını kendi tanımından bilir. **8+1 uygulama**: Ayarlar,
+   Dosyalar, Magaza, **Tarayıcı** (yerel `lumos://` sayfaları), Medya,
+   Oyunlar (oynanabilir **Pong**), Bluetooth, Guc, AI (kapalı). Ok + Enter
+   ile tam etkileşim, Esc ile geri.
+7. **Dosya birleştirme** — `.txt` → kendi görüntüleyicisi, `.png` → galeri,
+   `.md` → tarayıcı sayfası, `.lapp` → Magaza paket detayı.
+8. **Tema kalıcılığı** — Ayarlar'da mavi/yesil/mor seçimi CMOS'a yazılır,
+   açılışta uygulanır; OOBE sıfırlama seçeneği de var.
+9. **SDK (M3)** — `sdk/`: **Android-benzeri** uygulama SDK'sı
+   (`onCreate/onInput/onDraw/onDestroy`, Intent benzeri `lumos_open`) ve
+   **konsol oyun SDK'sı** (`game_init/game_tick/game_render`). `.lapp`
+   paketleyici `tools/lapp.py`. Ayrı repo:
+   **github.com/cnrcrm20-ctrl/LUMOS-SDK**.
+10. **Dolu ISO** — `tools/mkis0.py` artık gerçek ISO9660 dosya ağacı
+    üretir: `README.TXT`, `DOCS/` (kullanım + yol haritası), `SDK/`
+    (başlık + örnekler + lapp.py), `GORSELLER/` (ekran görüntüleri),
+    `LUMOS.IMG`. pycdlib ile doğrulanır.
+11. **GitHub Actions** — `ci.yml` her push'ta derler, test eder, SDK
+    örneklerini çalıştırır, ISO doğrular, ekran görüntülerini artifact
+    yapar. `live.yml` (manuel) QEMU + noVNC + cloudflared ile **canlı
+    ekran linki** verir.
+12. **Test altyapısı** — QEMU/KVM gerektirmez: `tools/boot_test.py` Unicorn
+    üzerinde INT 10h/13h + klavye portları + CMOS'u taklit eder; OOBE,
+    kalıcılık, "bağlan", CHS + **uygulama turu** (Ayarlar → Dosyalar →
+    txt → Tarayıcı) senaryolarını koşar, marker'da PNG üretir.
 
 ```
 $ make            # build/lumos.img (1.44MiB disk imajı)
-$ make iso        # lumos.iso (repo kökü — VM'e bağlanabilir teslimat)
-$ make test       # tam zincir boot testi (7 senaryo) -> build/shot_*.png
+$ make iso        # lumos.iso (gerçek ISO9660 dosyaları + El Torito boot)
+$ make test       # tam zincir boot testi (7 senaryo + uygulama turu)
 $ make smoke      # 16->32->64 bit mod geçiş duman testi
 ```
 
@@ -51,22 +75,26 @@ kernel/                     # 64-bit çekirdek
   entry_64.S                #   giriş: BSS sıfırla, yığın, kernel_main çağır
   kernel.c                  #   splash + OOBE/shell akış yönetimi
   oobe.c, shell.c           #   ilk açılış sihirbazı + 4 mod arayüzü
+  apps.c, apps.h            #   uygulama kart defteri + 8+1 uygulama ekranı
   kbd.c                     #   PS/2/USB-HID klavye (erken boot self-test)
-  settings.c                #   salt-okunur/korumalı tercih dosyası
+  settings.c                #   tercih + tema (CMOS) + OOBE sıfırlama
   fb.c, fb.h                #   framebuffer çizim (UTF-8, blit, a4 metin)
   font8x8_tr.c              #   TR karakterli 8x8 bitmap font
   boot_info.h               #   bootloader ↔ çekirdek sözleşmesi (0x7000)
   linker.ld                 #   çekirdek 0x100000'e bağlı
 assets/                     #   Pillow ile üretilen logo + ikonlar + metinler
 third_party/                #   font8x8 (public-domain), Poppins (OFL)
+sdk/                        #   Android-benzeri + konsol oyun SDK'sı
 tools/
   mkimage.py                # disk imajı üretici (LUMK + LOAD_WINDOW)
-  mkis0.py                  # El Torito ISO üretici -> lumos.iso
+  mkis0.py                  # ISO9660 + El Torito -> lumos.iso (dosyalı)
+  lapp.py                   # .lapp paketleyici (APK benzeri)
   gen_assets.py             # logo/ikona/Poppins metin üretimi
   png2c.py                  # PNG -> C (RGBA + 4-bit alfa)
-  boot_test.py              # Unicorn tam-zincir testi (7 senaryo) -> PNG
+  boot_test.py              # Unicorn tam-zincir testi (8 senaryo) -> PNG
   mode_switch_test.py       # mod geçiş duman testi
-docs/yol-haritasi.md        # yol haritası
+docs/                       # yol haritası + ISO metin dosyaları (DOCS/)
+.github/workflows/          # ci.yml (build+test+ISO) + live.yml (noVNC)
 ```
 
 ## Bellek haritası (M1)
