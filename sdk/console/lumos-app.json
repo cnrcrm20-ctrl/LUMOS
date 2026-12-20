@@ -1,0 +1,6 @@
+{
+  "name": "Pong",
+  "version": "1.0",
+  "sdk": "console",
+  "entry": "ornek_pong.c"
+}

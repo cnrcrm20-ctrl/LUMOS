@@ -1,0 +1,29 @@
+LUMOS - Kullanim Kilavuzu
+=========================
+
+Kisayollar
+----------
+  Ok tuslari      gezinme / secim
+  Enter           ac / onayla / oyna
+  Esc             geri / kapat
+  Sol / Sag       tarayici adresi temizler-sonrasi, tema secimi
+  1-4             tarayicida hizli yer imi
+  Yukari/Asagi    metin goruntuleyicisinde kaydirma
+
+Modlara gore
+------------
+  Masaustu (PC)   8 kart, gorev cubugu, saat, guc ikonu
+  Dokunmatik      buyuk kart ızgarasi
+  TV Box          4 buyuk kart + kose guc ikonu (10 ft arayuz)
+  Konsol          3 kart: Oyunlar, Magaza, Guc
+
+Ayarlar
+-------
+  Tema rengi      Sol/Sag ile degistir, Enter ile kaydet (kalici)
+  Cihaz modu      OOBE ile secilir (oklar + Enter)
+  OOBE sifirla    yeniden baslatta tekrar sorulur
+
+Guc
+---
+  Yeniden baslat  CMOS'taki tercih korunur
+  Kapat           ekran kararir (guvenli kapatma)

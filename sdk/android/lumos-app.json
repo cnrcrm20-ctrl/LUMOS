@@ -1,0 +1,6 @@
+{
+  "name": "Sayaç",
+  "version": "1.0",
+  "sdk": "android",
+  "entry": "ornek.c"
+}

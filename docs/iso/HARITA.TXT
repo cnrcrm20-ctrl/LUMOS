@@ -1,0 +1,34 @@
+LUMOS 0.3 - Yol Haritasi ve Surum Notlari
+==========================================
+
+Tamamlandi
+----------
+  M0  Boot zinciri: BIOS -> stage1 -> stage2 -> 64-bit cekirdek
+  M1  Framebuffer grafik + Poppins yazitipi + gorsel OOBE
+  M2  lumos.iso (El Torito) + 7/7 otomatik test (Unicorn emulasyon)
+  M3  Uygulama katmani:
+        - Global kart defteri (4 mod ayni kayitlari paylasir)
+        - 8+1 uygulama: Ayarlar, Dosyalar, Magaza, Tarayici,
+          Medya, Oyunlar, Bluetooth, Guc, AI (kapali)
+        - Dosya birlestirme (.txt/.png/.md/.lapp)
+        - Yerel sayfa tarayici (lumos:// adresleri)
+        - Pong oynanabilir (konsol SDK ornegi)
+        - Tema rengi kalici (CMOS)
+        - Android benzeri uygulama SDK + konsol oyun SDK'si
+        - .lapp paket bicimi + tools/lapp.py
+        - GitHub Actions CI + canli noVNC testi
+
+Sirada (M4+)
+------------
+  M4  Ag surucusu (IPv4 + DHCP), gercek internet tarayici
+      Pencere sistemi, Bluetooth BLE surucusu
+  M5  Kullanici modu + gercek yukleyici (ELF), paketlerin
+      cihaz uzerinde derlenmesi, medya (video/ses) surucusu
+      Yerlesik yapay zeka (varsayilan KAPALI)
+
+Test
+----
+  make test  -> 7 senaryo + uygulama turu (Unicorn emulasyon)
+  GitHub Actions her push'ta ISO derler, test eder, ekran
+  goruntulerini artifact olarak birakir; live.yml workflow'u
+  QEMU + noVNC ile canli ekran linki verir.

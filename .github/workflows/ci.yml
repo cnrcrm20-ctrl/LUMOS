@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Kaynak kodu al
+        uses: actions/checkout@v4
+
+      - name: Python kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Ortam hazirligi (venv + paketler)
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet unicorn pillow pycdlib
+
+      - name: Derle (make)
+        run: make
+
+      - name: Test (7 senaryo + uygulama turu)
+        run: make test 2>&1 | tee test.log
+
+      - name: SDK ornekleri derle + calistir (host mock)
+        run: |
+          gcc -Isdk/android -DLUMOS_HOST_MOCK \
+              sdk/android/ornek.c sdk/android/lumos_sdk_host.c -o /tmp/ornek
+          /tmp/ornek
+          gcc -Isdk/console -DLUMOS_HOST_MOCK \
+              sdk/console/ornek_pong.c sdk/console/lumos_game_host.c -o /tmp/pong
+          /tmp/pong
+          python3 tools/lapp.py build sdk/android -o /tmp/ornek.lapp
+          python3 tools/lapp.py info /tmp/ornek.lapp
+
+      - name: ISO uret + dogrula (pycdlib)
+        run: |
+          make iso
+          .venv/bin/python - <<'EOF'
+          import pycdlib, struct, os
+          iso = pycdlib.PyCdlib()
+          iso.open("lumos.iso")
+          names = []
+          for _d, dl, fl in iso.walk(iso_path="/"):
+              names += fl
+          iso.close()
+          assert any("README" in n for n in names), "README.TXT yok"
+          assert any("SDK" in n for n in names), "SDK dosyalari yok"
+          data = open("lumos.iso", "rb").read()
+          cat = data[19*2048:19*2048+48]
+          bootable, media, _load, _seg, _c, nsec, lba = struct.unpack(
+              "<BBHBBHI", cat[32:44])
+          assert bootable == 0x88 and media == 2 and nsec == 4, "El Torito"
+          assert data[lba*2048:lba*2048+1] in (b"\xeb", b"\xea"), "boot sect"
+          print(f"ISO OK: {len(data)} bayt, {len(names)} dosya, img LBA{lba}")
+          EOF
+
+      - name: Ekran goruntulerini topla
+        if: always()
+        run: cp -f build/shot_*.png . 2>/dev/null || true
+
+      - name: Artifact yukle (ISO + ekran goruntuleri + test logu)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumos-ci-${{ github.sha }}
+          path: |
+            lumos.iso
+            test.log
+            shot_*.png
+          if-no-files-found: warn
+          retention-days: 14
